@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.5
+
+- app-test and app-release trust the package build plugins listed in the app's `.github/trusted-package-plugins.json` (exact commits).
+
 ## 0.1.4
 
 - app-test and app-release take optional `cache-path` and `cache-key-files` inputs to cache a script-built product (e.g. a bundled ffmpeg); saved only from the default branch (release only restores).
