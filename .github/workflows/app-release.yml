@@ -48,6 +48,16 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Trust the package plugins the repository lists
+        run: |
+          # Xcode refuses an untrusted build plugin. The app repository names the ones it reviewed,
+          # each with the exact commit, in .github/trusted-package-plugins.json.
+          list=".github/trusted-package-plugins.json"
+          if [ -f "$list" ]; then
+            mkdir -p "$HOME/Library/org.swift.swiftpm/security"
+            cp "$list" "$HOME/Library/org.swift.swiftpm/security/plugins.json"
+          fi
+
       - name: Select Xcode
         if: inputs.xcode-path != ''
         run: sudo xcode-select -s "${{ inputs.xcode-path }}"

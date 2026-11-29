@@ -32,6 +32,9 @@ No external runtime dependencies.
 
 Reference them by tag, e.g. `uses: novami/minor-swift-core/.github/workflows/lint.yml@0.1.0`.
 
+A dependency with a build plugin: list it in the app's `.github/trusted-package-plugins.json` as
+`[{"packageIdentity": "…", "targetName": "…", "fingerprint": "<commit>"}]` after reviewing that commit.
+
 ### Secrets required in each app repository
 
 | Secret | Content |
