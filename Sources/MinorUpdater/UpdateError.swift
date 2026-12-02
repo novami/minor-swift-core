@@ -4,6 +4,7 @@ public enum UpdateError: LocalizedError, Equatable {
     case invalidRepository(String)
     case http(Int)
     case assetMissing(String)
+    case insecureDownload(URL)
     case digestMismatch
     case archiveInvalid
     case signatureInvalid(OSStatus)
@@ -16,6 +17,7 @@ public enum UpdateError: LocalizedError, Equatable {
         case .invalidRepository(let repository): "Invalid update repository: \(repository)"
         case .http(let status): "Update server responded with HTTP \(status)"
         case .assetMissing(let name): "Release has no asset named \(name)"
+        case .insecureDownload(let url): "Refusing to download the update from \(url.absoluteString)"
         case .digestMismatch: "Downloaded file checksum does not match"
         case .archiveInvalid: "Downloaded archive does not contain an application"
         case .signatureInvalid(let status): "Update signature is not valid (OSStatus \(status))"

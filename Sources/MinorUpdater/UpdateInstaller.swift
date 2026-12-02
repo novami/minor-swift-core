@@ -23,7 +23,8 @@ struct UpdateInstaller: Sendable {
         guard status == 200 else { throw UpdateError.http(status) }
 
         if let digest = asset.digest {
-            guard try Self.sha256(of: archive) == digest.replacingOccurrences(of: "sha256:", with: "") else {
+            let expected = digest.replacingOccurrences(of: "sha256:", with: "").lowercased()
+            guard try Self.sha256(of: archive) == expected else {
                 throw UpdateError.digestMismatch
             }
         }
@@ -32,6 +33,16 @@ struct UpdateInstaller: Sendable {
         let staging = try FileManager.default.url(
             for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: bundleURL, create: true
         )
+        // Whatever fails below must not leave the unpacked download behind.
+        do {
+            return try await verifiedApp(unpacking: archive, into: staging)
+        } catch {
+            try? FileManager.default.removeItem(at: staging)
+            throw error
+        }
+    }
+
+    private func verifiedApp(unpacking archive: URL, into staging: URL) async throws -> URL {
         try await Self.run("/usr/bin/ditto", ["-x", "-k", archive.path, staging.path])
 
         let contents = try FileManager.default.contentsOfDirectory(at: staging, includingPropertiesForKeys: nil)

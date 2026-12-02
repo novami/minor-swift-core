@@ -24,6 +24,20 @@ final class MinorUpdaterTests: XCTestCase {
         XCTAssertEqual(release.assets.first?.digest, "sha256:ab")
     }
 
+    func testDownloadOnlyFromTheRepositoryReleasesOnGitHub() throws {
+        func asset(_ url: String) throws -> GitHubReleaseAsset {
+            let json = #"{"name": "A.zip", "size": 1, "browser_download_url": "\#(url)"}"#
+            return try JSONDecoder().decode(GitHubReleaseAsset.self, from: Data(json.utf8))
+        }
+        let good = "https://github.com/novami/app/releases/download/1.0.0/A.zip"
+        XCTAssertTrue(try asset(good).isDownloadable(from: "novami/app"))
+        XCTAssertTrue(try asset(good).isDownloadable(from: "Novami/App"))
+        XCTAssertFalse(try asset(good).isDownloadable(from: "novami/other"))
+        XCTAssertFalse(try asset(good.replacing("https", with: "http")).isDownloadable(from: "novami/app"))
+        XCTAssertFalse(try asset("https://evil.example/novami/app/releases/download/1.0.0/A.zip").isDownloadable(from: "novami/app"))
+        XCTAssertFalse(try asset("https://github.com/novami/app/archive/1.0.0.zip").isDownloadable(from: "novami/app"))
+    }
+
     func testSHA256() throws {
         let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try Data("abc".utf8).write(to: url)
