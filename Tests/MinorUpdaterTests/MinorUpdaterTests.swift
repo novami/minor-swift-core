@@ -34,7 +34,8 @@ final class MinorUpdaterTests: XCTestCase {
         XCTAssertTrue(try asset(good).isDownloadable(from: "Novami/App"))
         XCTAssertFalse(try asset(good).isDownloadable(from: "novami/other"))
         XCTAssertFalse(try asset(good.replacing("https", with: "http")).isDownloadable(from: "novami/app"))
-        XCTAssertFalse(try asset("https://evil.example/novami/app/releases/download/1.0.0/A.zip").isDownloadable(from: "novami/app"))
+        let foreign = try asset("https://evil.example/novami/app/releases/download/1.0.0/A.zip")
+        XCTAssertFalse(foreign.isDownloadable(from: "novami/app"))
         XCTAssertFalse(try asset("https://github.com/novami/app/archive/1.0.0.zip").isDownloadable(from: "novami/app"))
     }
 
