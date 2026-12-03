@@ -23,6 +23,13 @@ public struct GitHubReleaseAsset: Decodable, Sendable {
     /// `sha256:<hex>`, provided by GitHub for uploaded assets.
     public let digest: String?
 
+    /// Whether the asset is served over HTTPS from the `releases/download` folder of `repository`
+    /// (`owner/repo`) on github.com, the only place an update may come from.
+    public func isDownloadable(from repository: String) -> Bool {
+        downloadURL.scheme == "https" && downloadURL.host() == "github.com"
+            && downloadURL.path().lowercased().hasPrefix("/\(repository.lowercased())/releases/download/")
+    }
+
     enum CodingKeys: String, CodingKey {
         case name, size, digest
         case downloadURL = "browser_download_url"

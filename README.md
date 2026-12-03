@@ -7,7 +7,7 @@ Shared Swift package and GitHub Actions workflows for Minor macOS apps (macOS 26
 | Module | Purpose |
 |---|---|
 | `MinorLog` | `Log.logger("Category")` – `os.Logger` with subsystem = bundle ID; `Diagnostics.export(to:)` writes recent logs + app/OS info |
-| `MinorKeychain` | `Keychain(service:)` – generic-password get/set/remove |
+| `MinorKeychain` | `Keychain(service:)` – generic-password get/set/remove of `Data` or `String` |
 | `MinorUpdater` | `Updater` – checks GitHub Releases, verifies and installs updates |
 
 No external runtime dependencies.
@@ -17,7 +17,8 @@ No external runtime dependencies.
 - Repository comes from Info.plist key `MinorUpdateRepository` (`owner/repo`).
 - Queries `api.github.com/repos/<repo>/releases/latest` (drafts and pre-releases are skipped), once per 24 h.
 - Expects asset `<AppName>-<major.minor.patch>.zip` (the bundle name without `.app`).
-- Before replacing the app it checks: SHA-256 digest from GitHub, Developer ID signature of the same Team ID
+- The asset must be served over HTTPS from `github.com/<repo>/releases/download/`.
+- Before replacing the app it checks: SHA-256 digest from GitHub (when it provides one), Developer ID signature of the same Team ID
   as the running app, same bundle ID, strictly newer version.
 - Disabled for unsigned / ad-hoc builds (local Debug).
 - If the app location is not writable, it opens the release page instead.
@@ -26,11 +27,14 @@ No external runtime dependencies.
 
 | Workflow | Use from an app repository |
 |---|---|
-| `lint.yml` | SwiftLint (pinned version + SHA-256), `--strict` |
-| `app-test.yml` | `xcodebuild test` (input `scheme`) |
-| `app-release.yml` | archive → Developer ID sign → notarize → staple → GitHub Release (input `scheme`, `secrets: inherit`) |
+| `lint.yml` | SwiftLint `--strict`; inputs `swiftlint-version` and `swiftlint-sha256` (defaults are pinned) |
+| `app-test.yml` | `xcodebuild test`; inputs `scheme` (required), `runner`, `xcode-path`, `cache-path`, `cache-key-files` |
+| `app-release.yml` | archive → Developer ID sign → notarize → staple → GitHub Release; same inputs as `app-test.yml`, `secrets: inherit` |
 
-Reference them by tag, e.g. `uses: novami/minor-swift-core/.github/workflows/lint.yml@0.1.0`.
+`cache-path` caches a product built by a script (e.g. a bundled binary); `cache-key-files` is the glob whose hash is
+the key. It is saved only from the default branch, a release only restores it.
+
+Reference them by tag, e.g. `uses: novami/minor-swift-core/.github/workflows/lint.yml@<tag>`.
 
 A dependency with a build plugin: list it in the app's `.github/trusted-package-plugins.json` as
 `[{"packageIdentity": "…", "targetName": "…", "fingerprint": "<commit>"}]` after reviewing that commit.
@@ -47,4 +51,4 @@ A dependency with a build plugin: list it in the app's `.github/trusted-package-
 
 ## Versioning
 
-Tags and releases are `major.minor.patch` without a prefix. Pushing a tag on `main` runs tests and creates the GitHub Release.
+Tags and releases are `major.minor.patch` without a prefix. Pushing a tag runs lint and tests and creates the GitHub Release; the tagged commit must be on `main`.

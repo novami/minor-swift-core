@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.6
+
+- MinorUpdater installs only an asset served over HTTPS from `releases/download` of the configured repository on github.com; the checksum comparison ignores case; the unpacked download is deleted when verification fails.
+
 ## 0.1.5
 
 - app-test and app-release trust the package build plugins listed in the app's `.github/trusted-package-plugins.json` (exact commits).

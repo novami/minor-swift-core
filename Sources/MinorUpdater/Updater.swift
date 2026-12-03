@@ -124,6 +124,11 @@ public final class Updater {
             return
         }
 
+        guard let repository = client?.repository, asset.isDownloadable(from: repository) else {
+            fail(UpdateError.insecureDownload(asset.downloadURL))
+            return
+        }
+
         state = .downloading
         do {
             let staged = try await installer.stage(asset)
