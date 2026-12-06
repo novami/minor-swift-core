@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- MinorUpdater installs a found update automatically (`automaticInstall`, on by default, needs `automaticChecks`). The app restarts. `canInstallNow` lets the app postpone it.
 - MinorUpdater no longer opens the release page when the app runs translocated (a quarantined app not moved by Finder). It reports how to fix it instead, because installing is impossible from that read-only copy.
 
 ## 0.1.6
