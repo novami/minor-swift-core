@@ -26,6 +26,13 @@ public final class Updater {
         didSet { defaults.set(automaticChecks, forKey: Keys.automatic) }
     }
 
+    /// Install a found update without a click (the app restarts). Needs `automaticChecks`. On by default.
+    public var automaticInstall: Bool {
+        didSet { defaults.set(automaticInstall, forKey: Keys.install) }
+    }
+    /// Return false while a restart would hurt (for example during playback). The install waits for the next hour.
+    public var canInstallNow: @MainActor () -> Bool = { true }
+
     private let client: GitHubReleaseClient?
     private let installer: UpdateInstaller?
     private let assetPrefix: String
@@ -36,12 +43,14 @@ public final class Updater {
 
     private enum Keys {
         static let automatic = "MinorUpdater.automaticChecks"
+        static let install = "MinorUpdater.automaticInstall"
         static let lastCheck = "MinorUpdater.lastCheck"
     }
 
     public init(bundle: Bundle = .main, defaults: UserDefaults = .standard) {
         self.defaults = defaults
         automaticChecks = defaults.object(forKey: Keys.automatic) as? Bool ?? true
+        automaticInstall = defaults.object(forKey: Keys.install) as? Bool ?? true
         assetPrefix = bundle.bundleURL.deletingPathExtension().lastPathComponent
         switch Self.configure(bundle) {
         case .success(let installer, let client):
@@ -86,6 +95,7 @@ public final class Updater {
         scheduler = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.checkIfDue()
+                await self?.installIfAllowed()
                 try? await Task.sleep(for: .seconds(3600))
             }
         }
@@ -143,6 +153,12 @@ public final class Updater {
         } catch {
             fail(error)
         }
+    }
+
+    private func installIfAllowed() async {
+        guard automaticChecks, automaticInstall, case .available = state, canInstallNow() else { return }
+        log.info("Installing the update automatically")
+        await installUpdate()
     }
 
     private func checkIfDue() async {

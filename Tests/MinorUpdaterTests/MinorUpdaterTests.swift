@@ -44,6 +44,15 @@ final class MinorUpdaterTests: XCTestCase {
         XCTAssertFalse(UpdateInstaller.isTranslocated("/Applications/App.app"))
     }
 
+    @MainActor
+    func testAutomaticInstallIsOnByDefaultAndStored() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
+        let updater = Updater(defaults: defaults)
+        XCTAssertTrue(updater.automaticInstall)
+        updater.automaticInstall = false
+        XCTAssertFalse(Updater(defaults: defaults).automaticInstall)
+    }
+
     func testSHA256() throws {
         let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try Data("abc".utf8).write(to: url)

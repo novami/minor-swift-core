@@ -21,6 +21,9 @@ No external runtime dependencies.
 - Before replacing the app it checks: SHA-256 digest from GitHub (when it provides one), Developer ID signature of the same Team ID
   as the running app, same bundle ID, strictly newer version.
 - Disabled for unsigned / ad-hoc builds (local Debug).
+- With `automaticChecks` and `automaticInstall` (both on by default) a found update is installed at once and the app restarts.
+  The app can postpone it with `canInstallNow` (for example while it plays something). A failed install is not repeated.
+- A translocated app (quarantined and not moved by Finder) reports how to fix it instead of installing.
 - If the app location is not writable, it opens the release page instead.
 
 ## Reusable workflows
