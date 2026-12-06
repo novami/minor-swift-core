@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- MinorUpdater no longer opens the release page when the app runs translocated (a quarantined app not moved by Finder). It reports how to fix it instead, because installing is impossible from that read-only copy.
+
 ## 0.1.6
 
 - MinorUpdater installs only an asset served over HTTPS from `releases/download` of the configured repository on github.com; the checksum comparison ignores case; the unpacked download is deleted when verification fails.

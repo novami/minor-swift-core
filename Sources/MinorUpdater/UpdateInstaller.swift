@@ -8,6 +8,11 @@ struct UpdateInstaller: Sendable {
     let teamID: String
     let currentVersion: SemanticVersion
 
+    /// macOS runs a quarantined app that was not moved by Finder from a read-only copy (App Translocation).
+    static func isTranslocated(_ path: String) -> Bool { path.contains("/AppTranslocation/") }
+
+    var isTranslocated: Bool { Self.isTranslocated(bundleURL.path) }
+
     var isLocationWritable: Bool {
         let manager = FileManager.default
         return manager.isWritableFile(atPath: bundleURL.path)
