@@ -11,6 +11,7 @@ public enum UpdateError: LocalizedError, Equatable {
     case bundleMismatch
     case notNewer
     case notWritable
+    case translocated
 
     public var errorDescription: String? {
         switch self {
@@ -24,6 +25,8 @@ public enum UpdateError: LocalizedError, Equatable {
         case .bundleMismatch: "Downloaded application has a different bundle identifier"
         case .notNewer: "Downloaded version is not newer than the installed one"
         case .notWritable: "The application location is not writable"
+        case .translocated:
+            "The app runs from a temporary read-only copy. Move it to Applications in Finder, open it again and update."
         }
     }
 }

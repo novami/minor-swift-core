@@ -39,6 +39,11 @@ final class MinorUpdaterTests: XCTestCase {
         XCTAssertFalse(try asset("https://github.com/novami/app/archive/1.0.0.zip").isDownloadable(from: "novami/app"))
     }
 
+    func testTranslocationDetection() {
+        XCTAssertTrue(UpdateInstaller.isTranslocated("/private/var/folders/x/T/AppTranslocation/ABC/d/App.app"))
+        XCTAssertFalse(UpdateInstaller.isTranslocated("/Applications/App.app"))
+    }
+
     func testSHA256() throws {
         let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try Data("abc".utf8).write(to: url)

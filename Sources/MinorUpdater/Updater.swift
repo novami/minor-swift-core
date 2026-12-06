@@ -114,6 +114,10 @@ public final class Updater {
     /// when the app location is not writable (e.g. translocated or owned by another user).
     public func installUpdate() async {
         guard let installer, let release = pendingRelease, let version = release.version else { return }
+        guard !installer.isTranslocated else {
+            fail(UpdateError.translocated)
+            return
+        }
         guard installer.isLocationWritable else {
             if let releasePage { NSWorkspace.shared.open(releasePage) }
             return
