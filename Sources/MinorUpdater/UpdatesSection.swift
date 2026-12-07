@@ -12,6 +12,11 @@ public struct UpdatesSection: View {
         public var checkNow: String
         /// Shown when a found update waits because the app cannot restart now.
         public var postponed: String
+        /// Shown while downloading, followed by the percentage.
+        public var downloading: String
+        public var installing: String
+        /// Shown when the update is installed but the app did not quit by itself.
+        public var restartNeeded: String
         /// Maps the English reason of an unavailable updater to the app's language.
         public var reason: @Sendable (String) -> String
 
@@ -23,6 +28,9 @@ public struct UpdatesSection: View {
             never: String = "Never",
             checkNow: String = "Check and update now",
             postponed: String = "The update will be installed as soon as the app can restart.",
+            downloading: String = "Downloading the update…",
+            installing: String = "Downloaded. Installing and restarting the app…",
+            restartNeeded: String = "The update is installed. Quit the app to finish, it will reopen by itself.",
             reason: @escaping @Sendable (String) -> String = { $0 }
         ) {
             self.title = title
@@ -32,6 +40,9 @@ public struct UpdatesSection: View {
             self.never = never
             self.checkNow = checkNow
             self.postponed = postponed
+            self.downloading = downloading
+            self.installing = installing
+            self.restartNeeded = restartNeeded
             self.reason = reason
         }
     }
@@ -48,7 +59,7 @@ public struct UpdatesSection: View {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
     }
 
-    private var busy: Bool { updater.state == .checking || updater.state == .downloading }
+    private var busy: Bool { updater.state.isBusy }
 
     public var body: some View {
         Section(labels.title) {
@@ -69,6 +80,18 @@ public struct UpdatesSection: View {
             case .failed(let message): Text(message).font(.callout).foregroundStyle(.red)
             case .available where !updater.canInstallNow():
                 Text(labels.postponed).font(.callout).foregroundStyle(.secondary)
+            case .downloading(let fraction):
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text(labels.downloading)
+                        Spacer()
+                        if let fraction { Text(fraction, format: .percent.precision(.fractionLength(0))) }
+                    }
+                    if let fraction { ProgressView(value: fraction) } else { ProgressView().progressViewStyle(.linear) }
+                }
+                .font(.callout).foregroundStyle(.secondary)
+            case .installing: Text(labels.installing).font(.callout).foregroundStyle(.secondary)
+            case .restartNeeded: Text(labels.restartNeeded).font(.callout).foregroundStyle(.secondary)
             default: EmptyView()
             }
             HStack {

@@ -21,11 +21,9 @@ struct UpdateInstaller: Sendable {
 
     /// Returns the verified, unpacked app ready to replace the running one.
     @concurrent
-    func stage(_ asset: GitHubReleaseAsset) async throws -> URL {
-        let (archive, response) = try await URLSession.shared.download(from: asset.downloadURL)
+    func stage(_ asset: GitHubReleaseAsset, progress: @escaping @Sendable (Double?) -> Void) async throws -> URL {
+        let archive = try await Self.download(asset.downloadURL, progress: progress)
         defer { try? FileManager.default.removeItem(at: archive) }
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard status == 200 else { throw UpdateError.http(status) }
 
         if let digest = asset.digest {
             let expected = digest.replacingOccurrences(of: "sha256:", with: "").lowercased()
@@ -45,6 +43,37 @@ struct UpdateInstaller: Sendable {
             try? FileManager.default.removeItem(at: staging)
             throw error
         }
+    }
+
+    /// Streams the archive to a temporary file and reports the fraction already received.
+    private static func download(_ url: URL, progress: @Sendable (Double?) -> Void) async throws -> URL {
+        let (bytes, response) = try await URLSession.shared.bytes(from: url)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else { throw UpdateError.http(status) }
+
+        let total = response.expectedContentLength
+        let file = FileManager.default.temporaryDirectory.appending(path: "update-\(UUID().uuidString).zip")
+        guard FileManager.default.createFile(atPath: file.path, contents: nil) else { throw UpdateError.archiveInvalid }
+        do {
+            let handle = try FileHandle(forWritingTo: file)
+            defer { try? handle.close() }
+            var buffer = Data()
+            var received = 0
+            for try await byte in bytes {
+                buffer.append(byte)
+                guard buffer.count >= 1 << 16 else { continue }
+                try handle.write(contentsOf: buffer)
+                received += buffer.count
+                buffer.removeAll(keepingCapacity: true)
+                progress(total > 0 ? min(Double(received) / Double(total), 1) : nil)
+            }
+            try handle.write(contentsOf: buffer)
+        } catch {
+            try? FileManager.default.removeItem(at: file)
+            throw error
+        }
+        progress(1)
+        return file
     }
 
     private func verifiedApp(unpacking archive: URL, into staging: URL) async throws -> URL {
