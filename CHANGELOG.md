@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- lint runs on Linux. app-test skips pull requests from the same repository, they are tested locally and on `main` after the merge.
+- app-release publishes only when `test / xctest` of the tagged commit passed. The caller job must grant `checks: read`.
+
 ## 0.1.9
 
 - MinorUpdater: `Updater.State.downloading` carries the progress fraction, new states `installing` and `restartNeeded`. `UpdatesSection` shows the percentage and the install step, `Labels` gains `downloading`, `installing` and `restartNeeded`.

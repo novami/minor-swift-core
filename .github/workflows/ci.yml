@@ -17,6 +17,12 @@ jobs:
     uses: ./.github/workflows/lint.yml
 
   test:
+    # Own pull requests are tested locally and again on main after the merge. A skipped job passes the
+    # required check. Pull requests from forks and Dependabot are tested here.
+    if: >-
+      github.event_name != 'pull_request'
+      || github.event.pull_request.head.repo.full_name != github.repository
+      || github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: macos-26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

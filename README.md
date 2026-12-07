@@ -30,9 +30,9 @@ No external runtime dependencies.
 
 | Workflow | Use from an app repository |
 |---|---|
-| `lint.yml` | SwiftLint `--strict`; inputs `swiftlint-version` and `swiftlint-sha256` (defaults are pinned) |
-| `app-test.yml` | `xcodebuild test`; inputs `scheme` (required), `runner`, `xcode-path`, `cache-path`, `cache-key-files` |
-| `app-release.yml` | archive → Developer ID sign → notarize → staple → GitHub Release; same inputs as `app-test.yml`, `secrets: inherit` |
+| `lint.yml` | SwiftLint `--strict` on Linux; inputs `swiftlint-version` and `swiftlint-sha256` (defaults are pinned) |
+| `app-test.yml` | `xcodebuild test`, skipped on pull requests from the same repository (tested locally and on `main`); inputs `scheme` (required), `runner`, `xcode-path`, `cache-path`, `cache-key-files` |
+| `app-release.yml` | requires a passed `test / xctest` of the tagged commit (caller job needs `contents: write` and `checks: read`) → archive → Developer ID sign → notarize → staple → GitHub Release; same inputs as `app-test.yml`, `secrets: inherit` |
 
 `cache-path` caches a product built by a script (e.g. a bundled binary); `cache-key-files` is the glob whose hash is
 the key. It is saved only from the default branch, a release only restores it.
