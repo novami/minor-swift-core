@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.9
+
+- MinorUpdater: `Updater.State.downloading` carries the progress fraction, new states `installing` and `restartNeeded`. `UpdatesSection` shows the percentage and the install step, `Labels` gains `downloading`, `installing` and `restartNeeded`.
+
 ## 0.1.8
 
 - MinorUpdater: `UpdatesSection`, one shared settings section (automatic updates switch, current version, last check, check-and-install button). `Updater` gains `automaticUpdates`, `lastCheck` and `checkAndInstall()`.
