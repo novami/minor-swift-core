@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.8
 
 - MinorUpdater: `UpdatesSection`, one shared settings section (automatic updates switch, current version, last check, check-and-install button). `Updater` gains `automaticUpdates`, `lastCheck` and `checkAndInstall()`.
 
