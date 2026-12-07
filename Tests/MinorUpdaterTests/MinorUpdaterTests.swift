@@ -53,6 +53,17 @@ final class MinorUpdaterTests: XCTestCase {
         XCTAssertFalse(Updater(defaults: defaults).automaticInstall)
     }
 
+    @MainActor
+    func testOneSwitchSetsBothAutomaticOptions() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
+        let updater = Updater(defaults: defaults)
+        XCTAssertTrue(updater.automaticUpdates)
+        updater.automaticUpdates = false
+        XCTAssertFalse(updater.automaticChecks)
+        XCTAssertFalse(updater.automaticInstall)
+        XCTAssertNil(Updater(defaults: defaults).lastCheck)
+    }
+
     func testSHA256() throws {
         let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try Data("abc".utf8).write(to: url)

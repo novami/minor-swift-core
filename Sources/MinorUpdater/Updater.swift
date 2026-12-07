@@ -22,6 +22,8 @@ public final class Updater {
 
     public private(set) var state: State
     public private(set) var releasePage: URL?
+    /// When GitHub was last asked successfully.
+    public private(set) var lastCheck: Date?
     public var automaticChecks: Bool {
         didSet { defaults.set(automaticChecks, forKey: Keys.automatic) }
     }
@@ -30,6 +32,15 @@ public final class Updater {
     public var automaticInstall: Bool {
         didSet { defaults.set(automaticInstall, forKey: Keys.install) }
     }
+    /// One switch for both `automaticChecks` and `automaticInstall`.
+    public var automaticUpdates: Bool {
+        get { automaticChecks && automaticInstall }
+        set {
+            automaticChecks = newValue
+            automaticInstall = newValue
+        }
+    }
+
     /// Return false while a restart would hurt (for example during playback). The install waits for the next hour.
     public var canInstallNow: @MainActor () -> Bool = { true }
 
@@ -51,6 +62,7 @@ public final class Updater {
         self.defaults = defaults
         automaticChecks = defaults.object(forKey: Keys.automatic) as? Bool ?? true
         automaticInstall = defaults.object(forKey: Keys.install) as? Bool ?? true
+        lastCheck = defaults.object(forKey: Keys.lastCheck) as? Date
         assetPrefix = bundle.bundleURL.deletingPathExtension().lastPathComponent
         switch Self.configure(bundle) {
         case .success(let installer, let client):
@@ -107,6 +119,7 @@ public final class Updater {
         do {
             let release = try await client.latest()
             defaults.set(Date.now, forKey: Keys.lastCheck)
+            lastCheck = .now
             releasePage = release.pageURL
             if let version = release.version, version > installer.currentVersion {
                 pendingRelease = release
@@ -118,6 +131,12 @@ public final class Updater {
         } catch {
             fail(error)
         }
+    }
+
+    /// The manual action: checks and installs a newer version at once, whatever `canInstallNow` says.
+    public func checkAndInstall() async {
+        await checkForUpdates()
+        if case .available = state { await installUpdate() }
     }
 
     /// Downloads, verifies, replaces the bundle and relaunches. Falls back to the release page
@@ -163,7 +182,7 @@ public final class Updater {
 
     private func checkIfDue() async {
         guard automaticChecks else { return }
-        let last = defaults.object(forKey: Keys.lastCheck) as? Date ?? .distantPast
+        let last = lastCheck ?? .distantPast
         if Date.now.timeIntervalSince(last) >= Self.checkInterval {
             await checkForUpdates()
         }
