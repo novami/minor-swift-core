@@ -13,8 +13,19 @@ public final class Updater {
         case checking
         case upToDate
         case available(SemanticVersion, notes: String?)
-        case downloading
+        /// Fraction 0...1, nil while the size is unknown.
+        case downloading(Double?)
+        case installing
+        /// Installed on disk, but the app did not quit (e.g. waiting for an answer about unsaved work).
+        case restartNeeded
         case failed(String)
+
+        public var isBusy: Bool {
+            switch self {
+            case .checking, .downloading, .installing: true
+            default: false
+            }
+        }
     }
 
     public static let infoKey = "MinorUpdateRepository"
@@ -114,7 +125,7 @@ public final class Updater {
     }
 
     public func checkForUpdates() async {
-        guard let client, let installer, state != .checking, state != .downloading else { return }
+        guard let client, let installer, !state.isBusy else { return }
         state = .checking
         do {
             let release = try await client.latest()
@@ -163,13 +174,20 @@ public final class Updater {
             return
         }
 
-        state = .downloading
+        state = .downloading(nil)
         do {
-            let staged = try await installer.stage(asset)
+            let staged = try await installer.stage(asset) { [weak self] fraction in
+                Task { @MainActor in
+                    if case .downloading = self?.state { self?.state = .downloading(fraction) }
+                }
+            }
+            state = .installing
             try installer.install(staged)
             try installer.scheduleRelaunch()
             log.info("Installed \(version, privacy: .public), relaunching")
             NSApp.terminate(nil)
+            try? await Task.sleep(for: .seconds(3))
+            if state == .installing { state = .restartNeeded }
         } catch {
             fail(error)
         }
