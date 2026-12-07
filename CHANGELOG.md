@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.8
+
+- MinorUpdater: `UpdatesSection`, one shared settings section (automatic updates switch, current version, last check, check-and-install button). `Updater` gains `automaticUpdates`, `lastCheck` and `checkAndInstall()`.
+
 ## 0.1.7
 
 - MinorUpdater installs a found update automatically (`automaticInstall`, on by default, needs `automaticChecks`). The app restarts. `canInstallNow` lets the app postpone it.
