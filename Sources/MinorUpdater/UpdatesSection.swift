@@ -10,6 +10,8 @@ public struct UpdatesSection: View {
         public var lastCheck: String
         public var never: String
         public var checkNow: String
+        /// Shown when a found update waits because the app cannot restart now.
+        public var postponed: String
         /// Maps the English reason of an unavailable updater to the app's language.
         public var reason: @Sendable (String) -> String
 
@@ -20,6 +22,7 @@ public struct UpdatesSection: View {
             lastCheck: String = "Last check",
             never: String = "Never",
             checkNow: String = "Check and update now",
+            postponed: String = "The update will be installed as soon as the app can restart.",
             reason: @escaping @Sendable (String) -> String = { $0 }
         ) {
             self.title = title
@@ -28,6 +31,7 @@ public struct UpdatesSection: View {
             self.lastCheck = lastCheck
             self.never = never
             self.checkNow = checkNow
+            self.postponed = postponed
             self.reason = reason
         }
     }
@@ -63,6 +67,8 @@ public struct UpdatesSection: View {
             switch updater.state {
             case .unavailable(let reason): Text(labels.reason(reason)).font(.callout).foregroundStyle(.secondary)
             case .failed(let message): Text(message).font(.callout).foregroundStyle(.red)
+            case .available where !updater.canInstallNow():
+                Text(labels.postponed).font(.callout).foregroundStyle(.secondary)
             default: EmptyView()
             }
             HStack {

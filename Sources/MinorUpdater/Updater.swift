@@ -133,10 +133,11 @@ public final class Updater {
         }
     }
 
-    /// The manual action: checks and installs a newer version at once, whatever `canInstallNow` says.
+    /// The manual action: checks and installs a newer version at once. When `canInstallNow` says no,
+    /// the version stays `.available` and the hourly automatic install picks it up.
     public func checkAndInstall() async {
         await checkForUpdates()
-        if case .available = state { await installUpdate() }
+        if case .available = state, canInstallNow() { await installUpdate() }
     }
 
     /// Downloads, verifies, replaces the bundle and relaunches. Falls back to the release page
