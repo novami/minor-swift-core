@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.12
+
+- MinorUpdater: `lastCheck` is the time of the last check even when it failed, `lastCheckFailure` holds the reason and survives a restart. `UpdatesSection` shows it in red, `Labels` gains `checkFailed`. A failed check is retried hourly as before.
+
 ## 0.1.11
 
 - New product MinorUI: `MinorMetrics` (font size, row height and spacing of file trees, object trees and data grids) and `MinorStyle` (divider and grid line colors, result icon), so the Minor apps look alike.
