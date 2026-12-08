@@ -98,3 +98,19 @@ final class QuarantineTests: XCTestCase {
         XCTAssertFalse(UpdateInstaller.isTranslocated("/Applications/App.app"))
     }
 }
+
+@MainActor
+final class CheckFailureTests: XCTestCase {
+    func testFailureAndAttemptTimeSurviveARestart() throws {
+        let name = "failure-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let attempt = Date(timeIntervalSince1970: 2_000_000_000)
+        defaults.set(Date(timeIntervalSince1970: 1_000_000_000), forKey: "MinorUpdater.lastCheck")
+        defaults.set(attempt, forKey: "MinorUpdater.lastAttempt")
+        defaults.set("offline", forKey: "MinorUpdater.lastFailure")
+        let updater = Updater(defaults: defaults)
+        XCTAssertEqual(updater.lastCheck, attempt)
+        XCTAssertEqual(updater.lastCheckFailure, "offline")
+    }
+}

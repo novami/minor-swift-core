@@ -8,6 +8,8 @@ public struct UpdatesSection: View {
         public var automatic: String
         public var currentVersion: String
         public var lastCheck: String
+        /// Starts the line shown when the last check failed, followed by the reason.
+        public var checkFailed: String
         public var never: String
         public var checkNow: String
         /// Shown when a found update waits because the app cannot restart now.
@@ -28,6 +30,7 @@ public struct UpdatesSection: View {
             automatic: String = "Automatic updates",
             currentVersion: String = "Current version",
             lastCheck: String = "Last check",
+            checkFailed: String = "The last check failed.",
             never: String = "Never",
             checkNow: String = "Check and update now",
             postponed: String = "The update will be installed as soon as the app can restart.",
@@ -43,6 +46,7 @@ public struct UpdatesSection: View {
             self.automatic = automatic
             self.currentVersion = currentVersion
             self.lastCheck = lastCheck
+            self.checkFailed = checkFailed
             self.never = never
             self.checkNow = checkNow
             self.postponed = postponed
@@ -82,6 +86,9 @@ public struct UpdatesSection: View {
                 } else {
                     Text(labels.never)
                 }
+            }
+            if let failure = updater.lastCheckFailure, !updater.state.isFailed {
+                Text("\(labels.checkFailed) \(failure)").font(.callout).foregroundStyle(.red)
             }
             switch updater.state {
             case .unavailable(let reason): Text(labels.reason(reason)).font(.callout).foregroundStyle(.secondary)

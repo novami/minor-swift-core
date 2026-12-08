@@ -23,6 +23,10 @@ public final class Updater {
         case restartNeeded
         case failed(String)
 
+        var isFailed: Bool {
+            if case .failed = self { true } else { false }
+        }
+
         public var isBusy: Bool {
             switch self {
             case .checking, .downloading, .installing: true
@@ -36,8 +40,11 @@ public final class Updater {
 
     public private(set) var state: State
     public private(set) var releasePage: URL?
-    /// When GitHub was last asked successfully.
+    /// When GitHub was last asked, successfully or not.
     public private(set) var lastCheck: Date?
+    /// Why the last check failed, nil when it succeeded. Kept across launches.
+    public private(set) var lastCheckFailure: String?
+    private var lastSuccess: Date?
     public var automaticChecks: Bool {
         didSet { defaults.set(automaticChecks, forKey: Keys.automatic) }
     }
@@ -69,14 +76,20 @@ public final class Updater {
     private enum Keys {
         static let automatic = "MinorUpdater.automaticChecks"
         static let install = "MinorUpdater.automaticInstall"
+        /// The last successful check, the key is older than the failures.
         static let lastCheck = "MinorUpdater.lastCheck"
+        static let lastAttempt = "MinorUpdater.lastAttempt"
+        static let failure = "MinorUpdater.lastFailure"
     }
 
     public init(bundle: Bundle = .main, defaults: UserDefaults = .standard) {
         self.defaults = defaults
         automaticChecks = defaults.object(forKey: Keys.automatic) as? Bool ?? true
         automaticInstall = defaults.object(forKey: Keys.install) as? Bool ?? true
-        lastCheck = defaults.object(forKey: Keys.lastCheck) as? Date
+        let success = defaults.object(forKey: Keys.lastCheck) as? Date
+        lastSuccess = success
+        lastCheck = defaults.object(forKey: Keys.lastAttempt) as? Date ?? success
+        lastCheckFailure = defaults.string(forKey: Keys.failure)
         assetPrefix = bundle.bundleURL.deletingPathExtension().lastPathComponent
         switch Self.configure(bundle) {
         case .success(let installer, let client):
@@ -133,7 +146,11 @@ public final class Updater {
         do {
             let release = try await client.latest()
             defaults.set(Date.now, forKey: Keys.lastCheck)
+            defaults.set(Date.now, forKey: Keys.lastAttempt)
+            defaults.removeObject(forKey: Keys.failure)
+            lastSuccess = .now
             lastCheck = .now
+            lastCheckFailure = nil
             releasePage = release.pageURL
             if let version = release.version, version > installer.currentVersion {
                 pendingRelease = release
@@ -143,6 +160,10 @@ public final class Updater {
                 state = .upToDate
             }
         } catch {
+            defaults.set(Date.now, forKey: Keys.lastAttempt)
+            defaults.set(error.localizedDescription, forKey: Keys.failure)
+            lastCheck = .now
+            lastCheckFailure = error.localizedDescription
             fail(error)
         }
     }
@@ -225,7 +246,7 @@ public final class Updater {
 
     private func checkIfDue() async {
         guard automaticChecks else { return }
-        let last = lastCheck ?? .distantPast
+        let last = lastSuccess ?? .distantPast
         if Date.now.timeIntervalSince(last) >= Self.checkInterval {
             await checkForUpdates()
         }
