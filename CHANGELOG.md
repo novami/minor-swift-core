@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.11
+
+- New product MinorUI: `MinorMetrics` (font size, row height and spacing of file trees, object trees and data grids) and `MinorStyle` (divider and grid line colors, result icon), so the Minor apps look alike.
+
 ## 0.1.10
 
 - MinorUpdater: an app that runs translocated (a read-only copy made by macOS because of the quarantine mark) gets the state `translocated` instead of an error. `UpdatesSection` offers a button that removes the quarantine mark from the app in its real place and reopens it, `Updater.removeQuarantineAndRestart()` does the same. `Labels` gains `translocated` and `removeQuarantine`.

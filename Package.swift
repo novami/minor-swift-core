@@ -7,12 +7,14 @@ let package = Package(
     products: [
         .library(name: "MinorLog", targets: ["MinorLog"]),
         .library(name: "MinorKeychain", targets: ["MinorKeychain"]),
-        .library(name: "MinorUpdater", targets: ["MinorUpdater"])
+        .library(name: "MinorUpdater", targets: ["MinorUpdater"]),
+        .library(name: "MinorUI", targets: ["MinorUI"])
     ],
     targets: [
         .target(name: "MinorLog"),
         .target(name: "MinorKeychain"),
         .target(name: "MinorUpdater", dependencies: ["MinorLog"]),
+        .target(name: "MinorUI"),
         .testTarget(name: "MinorUpdaterTests", dependencies: ["MinorUpdater"])
     ]
 )
