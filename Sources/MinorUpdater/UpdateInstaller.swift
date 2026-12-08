@@ -13,6 +13,38 @@ struct UpdateInstaller: Sendable {
 
     var isTranslocated: Bool { Self.isTranslocated(bundleURL.path) }
 
+    /// Where the app was before macOS translocated it: the system's answer, else the usual folders.
+    var originalURL: URL? {
+        if let url = Self.systemOriginalURL(of: bundleURL), !Self.isTranslocated(url.path) { return url }
+        let name = bundleURL.lastPathComponent
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let folders = [URL(filePath: "/Applications"), home.appending(path: "Applications")]
+        return folders.map { $0.appending(path: name) }.first {
+            Bundle(url: $0)?.bundleIdentifier == bundleIdentifier
+        }
+    }
+
+    /// `SecTranslocateCreateOriginalPathForURL` is private, looked up at run time so a missing one is no error.
+    private static func systemOriginalURL(of url: URL) -> URL? {
+        typealias Function = @convention(c) (CFURL, UnsafeMutablePointer<Unmanaged<CFError>?>?) -> Unmanaged<CFURL>?
+        let name = "SecTranslocateCreateOriginalPathForURL"
+        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), name) else { return nil }
+        let function = unsafeBitCast(symbol, to: Function.self)
+        return function(url as CFURL, nil)?.takeRetainedValue() as URL?
+    }
+
+    /// Removes the quarantine mark from the bundle and everything in it. Files without it are fine.
+    static func removeQuarantine(at url: URL) throws {
+        let manager = FileManager.default
+        var paths = [url.path]
+        if let files = manager.enumerator(atPath: url.path) {
+            paths += files.compactMap { ($0 as? String).map { url.appending(path: $0).path } }
+        }
+        for path in paths where removexattr(path, "com.apple.quarantine", XATTR_NOFOLLOW) != 0 && errno != ENOATTR {
+            throw UpdateError.quarantineNotRemoved(url.path)
+        }
+    }
+
     var isLocationWritable: Bool {
         let manager = FileManager.default
         return manager.isWritableFile(atPath: bundleURL.path)
@@ -99,12 +131,12 @@ struct UpdateInstaller: Sendable {
     }
 
     /// Starts a detached shell that reopens the app once this process exits.
-    func scheduleRelaunch() throws {
+    func scheduleRelaunch(of app: URL? = nil) throws {
         let process = Process()
         process.executableURL = URL(filePath: "/bin/sh")
         process.arguments = [
             "-c", "while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; /usr/bin/open \"$2\"",
-            "relaunch", String(ProcessInfo.processInfo.processIdentifier), bundleURL.path
+            "relaunch", String(ProcessInfo.processInfo.processIdentifier), (app ?? bundleURL).path
         ]
         try process.run()
     }
