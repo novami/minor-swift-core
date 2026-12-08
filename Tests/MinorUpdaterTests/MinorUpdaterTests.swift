@@ -74,3 +74,27 @@ final class MinorUpdaterTests: XCTestCase {
         )
     }
 }
+
+final class QuarantineTests: XCTestCase {
+    func testRemovesQuarantineFromBundleAndItsFiles() throws {
+        let app = FileManager.default.temporaryDirectory.appending(path: "q-\(UUID().uuidString).app")
+        let file = app.appending(path: "Contents/file")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: file)
+        defer { try? FileManager.default.removeItem(at: app) }
+        let value = Array("0083;00000000;Safari;".utf8)
+        for path in [app.path, file.path] {
+            XCTAssertEqual(setxattr(path, "com.apple.quarantine", value, value.count, 0, 0), 0)
+        }
+        try UpdateInstaller.removeQuarantine(at: app)
+        XCTAssertEqual(getxattr(file.path, "com.apple.quarantine", nil, 0, 0, 0), -1)
+        XCTAssertEqual(getxattr(app.path, "com.apple.quarantine", nil, 0, 0, 0), -1)
+        // Nothing left to remove is no error.
+        try UpdateInstaller.removeQuarantine(at: app)
+    }
+
+    func testRecognisesTranslocatedPath() {
+        XCTAssertTrue(UpdateInstaller.isTranslocated("/private/var/folders/x/AppTranslocation/ABC/d/App.app"))
+        XCTAssertFalse(UpdateInstaller.isTranslocated("/Applications/App.app"))
+    }
+}

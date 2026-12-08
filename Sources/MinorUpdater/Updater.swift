@@ -16,6 +16,9 @@ public final class Updater {
         /// Fraction 0...1, nil while the size is unknown.
         case downloading(Double?)
         case installing
+        /// The app runs from a temporary read-only copy (the downloaded app still carries the quarantine mark),
+        /// so it cannot replace itself. `removeQuarantineAndRestart()` fixes it.
+        case translocated
         /// Installed on disk, but the app did not quit (e.g. waiting for an answer about unsaved work).
         case restartNeeded
         case failed(String)
@@ -156,7 +159,8 @@ public final class Updater {
     public func installUpdate() async {
         guard let installer, let release = pendingRelease, let version = release.version else { return }
         guard !installer.isTranslocated else {
-            fail(UpdateError.translocated)
+            log.info("The app is translocated, the quarantine mark can be removed")
+            state = .translocated
             return
         }
         guard installer.isLocationWritable else {
@@ -185,6 +189,26 @@ public final class Updater {
             try installer.install(staged)
             try installer.scheduleRelaunch()
             log.info("Installed \(version, privacy: .public), relaunching")
+            NSApp.terminate(nil)
+            try? await Task.sleep(for: .seconds(3))
+            if state == .installing { state = .restartNeeded }
+        } catch {
+            fail(error)
+        }
+    }
+
+    /// For `.translocated`: removes the quarantine mark from the app in its real place and reopens it from there.
+    public func removeQuarantineAndRestart() async {
+        guard let installer, state == .translocated else { return }
+        guard let original = installer.originalURL else {
+            fail(UpdateError.translocated)
+            return
+        }
+        do {
+            try UpdateInstaller.removeQuarantine(at: original)
+            try installer.scheduleRelaunch(of: original)
+            log.info("Quarantine removed, relaunching")
+            state = .installing
             NSApp.terminate(nil)
             try? await Task.sleep(for: .seconds(3))
             if state == .installing { state = .restartNeeded }

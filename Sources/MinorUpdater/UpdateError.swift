@@ -12,6 +12,7 @@ public enum UpdateError: LocalizedError, Equatable {
     case notNewer
     case notWritable
     case translocated
+    case quarantineNotRemoved(String)
 
     public var errorDescription: String? {
         switch self {
@@ -26,7 +27,11 @@ public enum UpdateError: LocalizedError, Equatable {
         case .notNewer: "Downloaded version is not newer than the installed one"
         case .notWritable: "The application location is not writable"
         case .translocated:
-            "The app runs from a temporary read-only copy. Move it to Applications in Finder, open it again and update."
+            "The app runs from a temporary read-only copy and its location could not be found. "
+                + "Quit it, run in Terminal: xattr -dr com.apple.quarantine /Applications/<name>.app and open it again."
+        case .quarantineNotRemoved(let path):
+            "Could not remove the quarantine mark. "
+                + "Quit the app, run in Terminal: xattr -dr com.apple.quarantine \(path) and open it again."
         }
     }
 }

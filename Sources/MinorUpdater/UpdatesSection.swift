@@ -17,6 +17,9 @@ public struct UpdatesSection: View {
         public var installing: String
         /// Shown when the update is installed but the app did not quit by itself.
         public var restartNeeded: String
+        /// Shown when the app runs from a temporary read-only copy and cannot update itself.
+        public var translocated: String
+        public var removeQuarantine: String
         /// Maps the English reason of an unavailable updater to the app's language.
         public var reason: @Sendable (String) -> String
 
@@ -31,6 +34,9 @@ public struct UpdatesSection: View {
             downloading: String = "Downloading the update…",
             installing: String = "Downloaded. Installing and restarting the app…",
             restartNeeded: String = "The update is installed. Quit the app to finish, it will reopen by itself.",
+            translocated: String = "The app runs from a temporary read-only copy and cannot update itself. "
+                + "Removing the quarantine mark of the app fixes it.",
+            removeQuarantine: String = "Remove quarantine and restart",
             reason: @escaping @Sendable (String) -> String = { $0 }
         ) {
             self.title = title
@@ -43,6 +49,8 @@ public struct UpdatesSection: View {
             self.downloading = downloading
             self.installing = installing
             self.restartNeeded = restartNeeded
+            self.translocated = translocated
+            self.removeQuarantine = removeQuarantine
             self.reason = reason
         }
     }
@@ -92,10 +100,14 @@ public struct UpdatesSection: View {
                 .font(.callout).foregroundStyle(.secondary)
             case .installing: Text(labels.installing).font(.callout).foregroundStyle(.secondary)
             case .restartNeeded: Text(labels.restartNeeded).font(.callout).foregroundStyle(.secondary)
+            case .translocated: Text(labels.translocated).font(.callout).foregroundStyle(.secondary)
             default: EmptyView()
             }
             HStack {
                 Spacer()
+                if updater.state == .translocated {
+                    Button(labels.removeQuarantine) { Task { await updater.removeQuarantineAndRestart() } }
+                }
                 Button(labels.checkNow) { Task { await updater.checkAndInstall() } }
                     .disabled(!updater.isAvailable || busy)
             }
