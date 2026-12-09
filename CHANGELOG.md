@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.14
+
+- MinorUpdater: the download uses a download task (fast, instead of byte by byte), follows redirects only to GitHub over HTTPS and must match the announced size exactly.
+
 ## 0.1.13
 
 - MinorUpdater: a release asset without a SHA-256 digest is refused (`UpdateError.digestMissing`) and a download larger than the announced size is stopped.
