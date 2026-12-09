@@ -55,7 +55,9 @@ struct UpdateInstaller: Sendable {
     @concurrent
     func stage(_ asset: GitHubReleaseAsset, progress: @escaping @Sendable (Double?) -> Void) async throws -> URL {
         // The checksum is required: a release without one is not installed.
-        guard let digest = asset.digest, digest.lowercased().hasPrefix("sha256:") else { throw UpdateError.digestMissing }
+        guard let digest = asset.digest, digest.lowercased().hasPrefix("sha256:") else {
+            throw UpdateError.digestMissing
+        }
         let archive = try await Self.download(asset.downloadURL, expectedSize: asset.size, progress: progress)
         defer { try? FileManager.default.removeItem(at: archive) }
 
@@ -78,7 +80,9 @@ struct UpdateInstaller: Sendable {
     }
 
     /// Streams the archive to a temporary file and reports the fraction already received.
-    private static func download(_ url: URL, expectedSize: Int, progress: @Sendable (Double?) -> Void) async throws -> URL {
+    private static func download(
+        _ url: URL, expectedSize: Int, progress: @Sendable (Double?) -> Void
+    ) async throws -> URL {
         let (bytes, response) = try await URLSession.shared.bytes(from: url)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else { throw UpdateError.http(status) }
