@@ -54,14 +54,16 @@ struct UpdateInstaller: Sendable {
     /// Returns the verified, unpacked app ready to replace the running one.
     @concurrent
     func stage(_ asset: GitHubReleaseAsset, progress: @escaping @Sendable (Double?) -> Void) async throws -> URL {
-        let archive = try await Self.download(asset.downloadURL, progress: progress)
+        // The checksum is required: a release without one is not installed.
+        guard let digest = asset.digest, digest.lowercased().hasPrefix("sha256:") else {
+            throw UpdateError.digestMissing
+        }
+        let archive = try await Self.download(asset.downloadURL, expectedSize: asset.size, progress: progress)
         defer { try? FileManager.default.removeItem(at: archive) }
 
-        if let digest = asset.digest {
-            let expected = digest.replacingOccurrences(of: "sha256:", with: "").lowercased()
-            guard try Self.sha256(of: archive) == expected else {
-                throw UpdateError.digestMismatch
-            }
+        let expected = digest.dropFirst("sha256:".count).lowercased()
+        guard try Self.sha256(of: archive) == expected else {
+            throw UpdateError.digestMismatch
         }
 
         // Same volume as the installed app, so the final swap is a rename.
@@ -78,7 +80,9 @@ struct UpdateInstaller: Sendable {
     }
 
     /// Streams the archive to a temporary file and reports the fraction already received.
-    private static func download(_ url: URL, progress: @Sendable (Double?) -> Void) async throws -> URL {
+    private static func download(
+        _ url: URL, expectedSize: Int, progress: @Sendable (Double?) -> Void
+    ) async throws -> URL {
         let (bytes, response) = try await URLSession.shared.bytes(from: url)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else { throw UpdateError.http(status) }
@@ -93,6 +97,8 @@ struct UpdateInstaller: Sendable {
             var received = 0
             for try await byte in bytes {
                 buffer.append(byte)
+                // More than the release announced is not an update.
+                guard received + buffer.count <= expectedSize else { throw UpdateError.digestMismatch }
                 guard buffer.count >= 1 << 16 else { continue }
                 try handle.write(contentsOf: buffer)
                 received += buffer.count
