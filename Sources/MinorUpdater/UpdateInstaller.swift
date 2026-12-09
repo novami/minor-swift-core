@@ -80,38 +80,29 @@ struct UpdateInstaller: Sendable {
     }
 
     /// Streams the archive to a temporary file and reports the fraction already received.
-    private static func download(
-        _ url: URL, expectedSize: Int, progress: @Sendable (Double?) -> Void
+    static func download(
+        _ url: URL, expectedSize: Int, progress: @escaping @Sendable (Double?) -> Void
     ) async throws -> URL {
-        let (bytes, response) = try await URLSession.shared.bytes(from: url)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard status == 200 else { throw UpdateError.http(status) }
-
-        let total = response.expectedContentLength
-        let file = FileManager.default.temporaryDirectory.appending(path: "update-\(UUID().uuidString).zip")
-        guard FileManager.default.createFile(atPath: file.path, contents: nil) else { throw UpdateError.archiveInvalid }
+        let guardian = DownloadGuard(expectedSize: expectedSize, progress: progress)
+        let location: URL
+        let response: URLResponse
         do {
-            let handle = try FileHandle(forWritingTo: file)
-            defer { try? handle.close() }
-            var buffer = Data()
-            var received = 0
-            for try await byte in bytes {
-                buffer.append(byte)
-                // More than the release announced is not an update.
-                guard received + buffer.count <= expectedSize else { throw UpdateError.digestMismatch }
-                guard buffer.count >= 1 << 16 else { continue }
-                try handle.write(contentsOf: buffer)
-                received += buffer.count
-                buffer.removeAll(keepingCapacity: true)
-                progress(total > 0 ? min(Double(received) / Double(total), 1) : nil)
-            }
-            try handle.write(contentsOf: buffer)
+            (location, response) = try await URLSession.shared.download(from: url, delegate: guardian)
         } catch {
-            try? FileManager.default.removeItem(at: file)
-            throw error
+            throw guardian.failure ?? error
+        }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else {
+            try? FileManager.default.removeItem(at: location)
+            throw UpdateError.http(status)
+        }
+        let size = (try? FileManager.default.attributesOfItem(atPath: location.path)[.size] as? Int) ?? -1
+        guard size == expectedSize else {
+            try? FileManager.default.removeItem(at: location)
+            throw UpdateError.digestMismatch
         }
         progress(1)
-        return file
+        return location
     }
 
     private func verifiedApp(unpacking archive: URL, into staging: URL) async throws -> URL {
@@ -176,4 +167,56 @@ struct UpdateInstaller: Sendable {
             }
         }
     }
+}
+
+/// Watches one download: it follows redirects only to GitHub over HTTPS, stops once more than the
+/// announced size arrives and reports the fraction received.
+final class DownloadGuard: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+    private let expectedSize: Int
+    private let progress: @Sendable (Double?) -> Void
+    private let lock = NSLock()
+    private var reason: UpdateError?
+
+    init(expectedSize: Int, progress: @escaping @Sendable (Double?) -> Void) {
+        self.expectedSize = expectedSize
+        self.progress = progress
+    }
+
+    /// Why the download was stopped, when this guard stopped it.
+    var failure: UpdateError? { lock.withLock { reason } }
+
+    /// Release assets are served by github.com and the hosts GitHub redirects them to.
+    static func isTrusted(_ url: URL?) -> Bool {
+        guard let url, url.scheme == "https", let host = url.host()?.lowercased() else { return false }
+        return host == "github.com" || host.hasSuffix(".githubusercontent.com")
+    }
+
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        if Self.isTrusted(request.url) {
+            completionHandler(request)
+        } else {
+            lock.withLock { reason = .insecureDownload(request.url ?? response.url ?? URL(filePath: "/")) }
+            completionHandler(nil)
+            task.cancel()
+        }
+    }
+
+    func urlSession(
+        _ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
+        totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64
+    ) {
+        if totalBytesWritten > Int64(expectedSize) {
+            lock.withLock { reason = .digestMismatch }
+            downloadTask.cancel()
+            return
+        }
+        progress(expectedSize > 0 ? min(Double(totalBytesWritten) / Double(expectedSize), 1) : nil)
+    }
+
+    func urlSession(
+        _ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL
+    ) {}
 }
