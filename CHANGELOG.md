@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.15
+
+- MinorUpdater: the automatic check runs every hour instead of every 24 hours (`checkInterval`).
+
 ## 0.1.14
 
 - MinorUpdater: the download uses a download task (fast, instead of byte by byte), follows redirects only to GitHub over HTTPS and must match the announced size exactly.
