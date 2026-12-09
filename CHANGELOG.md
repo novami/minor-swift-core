@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.13
+
+- MinorUpdater: a release asset without a SHA-256 digest is refused (`UpdateError.digestMissing`) and a download larger than the announced size is stopped.
+
 ## 0.1.12
 
 - MinorUpdater: `lastCheck` is the time of the last check even when it failed, `lastCheckFailure` holds the reason and survives a restart. `UpdatesSection` shows it in red, `Labels` gains `checkFailed`. A failed check is retried hourly as before.
