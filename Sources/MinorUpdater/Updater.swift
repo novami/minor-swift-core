@@ -36,7 +36,7 @@ public final class Updater {
     }
 
     public static let infoKey = "MinorUpdateRepository"
-    public static let checkInterval: TimeInterval = 24 * 3600
+    public static let checkInterval: TimeInterval = 3600
 
     public private(set) var state: State
     public private(set) var releasePage: URL?
@@ -128,7 +128,7 @@ public final class Updater {
 
     public var isAvailable: Bool { installer != nil }
 
-    /// Checks on launch and then hourly whether the daily check is due.
+    /// Checks on launch and then every hour.
     public func startAutomaticChecks() {
         guard isAvailable, scheduler == nil else { return }
         scheduler = Task { [weak self] in
@@ -247,7 +247,8 @@ public final class Updater {
     private func checkIfDue() async {
         guard automaticChecks else { return }
         let last = lastSuccess ?? .distantPast
-        if Date.now.timeIntervalSince(last) >= Self.checkInterval {
+        // A minute of tolerance, so a loop that wakes a little early does not skip a whole hour.
+        if Date.now.timeIntervalSince(last) >= Self.checkInterval - 60 {
             await checkForUpdates()
         }
     }
