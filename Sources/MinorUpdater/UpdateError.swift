@@ -6,6 +6,7 @@ public enum UpdateError: LocalizedError, Equatable {
     case assetMissing(String)
     case insecureDownload(URL)
     case digestMismatch
+    case digestMissing
     case archiveInvalid
     case signatureInvalid(OSStatus)
     case bundleMismatch
@@ -21,6 +22,7 @@ public enum UpdateError: LocalizedError, Equatable {
         case .assetMissing(let name): "Release has no asset named \(name)"
         case .insecureDownload(let url): "Refusing to download the update from \(url.absoluteString)"
         case .digestMismatch: "Downloaded file checksum does not match"
+        case .digestMissing: "The release does not state a checksum of the download"
         case .archiveInvalid: "Downloaded archive does not contain an application"
         case .signatureInvalid(let status): "Update signature is not valid (OSStatus \(status))"
         case .bundleMismatch: "Downloaded application has a different bundle identifier"
