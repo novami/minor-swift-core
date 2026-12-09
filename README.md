@@ -15,7 +15,7 @@ No external runtime dependencies.
 ## Updater
 
 - Repository comes from Info.plist key `MinorUpdateRepository` (`owner/repo`).
-- Queries `api.github.com/repos/<repo>/releases/latest` (drafts and pre-releases are skipped), once per 24 h.
+- Queries `api.github.com/repos/<repo>/releases/latest` (drafts and pre-releases are skipped), once per hour.
 - Expects asset `<AppName>-<major.minor.patch>.zip` (the bundle name without `.app`).
 - The asset must be served over HTTPS from `github.com/<repo>/releases/download/`.
 - Before replacing the app it checks: SHA-256 digest from GitHub (when it provides one), Developer ID signature of the same Team ID
