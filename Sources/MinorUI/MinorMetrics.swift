@@ -16,21 +16,33 @@ public enum MinorMetrics {
 
         public var boldFont: NSFont { .systemFont(ofSize: fontSize, weight: .semibold) }
 
-        /// Applies the row height and spacing to a table or outline.
+        /// For code in a row of an otherwise proportional list.
+        public var codeFont: NSFont { .monospacedSystemFont(ofSize: fontSize, weight: .regular) }
+
+        /// Applies the row height, the spacing and, in an outline, the indentation. The font of a
+        /// cell is up to the caller.
         @MainActor
         public func apply(to table: NSTableView) {
             table.rowSizeStyle = .custom
             table.rowHeight = rowHeight
             table.intercellSpacing = NSSize(width: table.intercellSpacing.width, height: rowSpacing)
+            (table as? NSOutlineView)?.indentationPerLevel = MinorMetrics.indentation
         }
     }
 
-    /// Files and folders of a project.
-    public static let fileTree = List(fontSize: 12, rowHeight: 18, rowSpacing: 0, monospaced: false)
-    /// Tables, columns, indexes and other objects of a database, symbols and servers.
-    public static let objectTree = List(fontSize: 11, rowHeight: 20, rowSpacing: 0, monospaced: false)
+    /// Rows of one line: files, database objects, symbols, changes, search results.
+    public static let list = List(fontSize: 12, rowHeight: 20, rowSpacing: 0, monospaced: false)
+    /// Rows with a title and a line of detail below it, in `detailFont`.
+    public static let twoLineList = List(fontSize: 12, rowHeight: 40, rowSpacing: 0, monospaced: false)
     /// Rows of a result, a log or a response.
     public static let dataGrid = List(fontSize: 12, rowHeight: 20, rowSpacing: 0, monospaced: true)
+
+    /// The second line of a row and other secondary text.
+    public static var detailFont: NSFont { .systemFont(ofSize: 11) }
+    /// Indentation of one level of a tree.
+    public static let indentation: CGFloat = 14
+    /// Width and height of the icon of a row.
+    public static let iconSize: CGFloat = 16
 }
 
 /// Lines and result symbols shared by the Minor apps.

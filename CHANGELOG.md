@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.16
+
+- MinorUI: one standard for lists. `MinorMetrics.list` (12 pt, 20 px rows) replaces `fileTree` and `objectTree`, new `twoLineList`, `detailFont`, `indentation`, `iconSize` and `List.codeFont`. `apply(to:)` also sets the indentation of an outline.
+
 ## 0.1.15
 
 - MinorUpdater: the automatic check runs every hour instead of every 24 hours (`checkInterval`).
