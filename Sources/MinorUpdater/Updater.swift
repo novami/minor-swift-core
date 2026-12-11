@@ -172,11 +172,18 @@ public final class Updater {
     /// the version stays `.available` and the hourly automatic install picks it up.
     public func checkAndInstall() async {
         await checkForUpdates()
-        if case .available = state, canInstallNow() { await installUpdate() }
+        if case .available = state, canInstallNow(), canInstallWithoutBrowser { await installUpdate() }
     }
 
-    /// Downloads, verifies, replaces the bundle and relaunches. Falls back to the release page
-    /// when the app location is not writable (e.g. translocated or owned by another user).
+    /// False when `installUpdate()` could only open the release page, which a check must never do.
+    /// A translocated app counts as installable, because the install only reports it.
+    private var canInstallWithoutBrowser: Bool {
+        guard let installer else { return false }
+        return installer.isTranslocated || installer.isLocationWritable
+    }
+
+    /// Downloads, verifies, replaces the bundle and relaunches. A translocated app reports `.translocated`.
+    /// Falls back to the release page when the app location is not writable (e.g. owned by another user).
     public func installUpdate() async {
         guard let installer, let release = pendingRelease, let version = release.version else { return }
         guard !installer.isTranslocated else {
@@ -239,7 +246,8 @@ public final class Updater {
     }
 
     private func installIfAllowed() async {
-        guard automaticChecks, automaticInstall, case .available = state, canInstallNow() else { return }
+        guard automaticChecks, automaticInstall, case .available = state, canInstallNow(),
+              canInstallWithoutBrowser else { return }
         log.info("Installing the update automatically")
         await installUpdate()
     }

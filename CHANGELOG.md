@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.17
+
+- MinorUpdater: a check and the automatic install no longer open the release page when the app cannot replace itself. Only `installUpdate()` does.
+
 ## 0.1.16
 
 - MinorUI: one standard for lists. `MinorMetrics.list` (12 pt, 20 px rows) replaces `fileTree` and `objectTree`, new `twoLineList`, `detailFont`, `indentation`, `iconSize` and `List.codeFont`. `apply(to:)` also sets the indentation of an outline.
