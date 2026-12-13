@@ -67,6 +67,14 @@ jobs:
           xcodebuild -version
           xcodebuild test -quiet -scheme "$SCHEME" -destination 'platform=macOS,arch=arm64'
 
+      # Whole module optimisation reports errors a Debug build does not, and a release tag cannot be moved.
+      - name: Build Release
+        env:
+          SCHEME: ${{ inputs.scheme }}
+        run: >-
+          xcodebuild build -quiet -scheme "$SCHEME" -configuration Release -destination 'generic/platform=macOS'
+          -derivedDataPath "$RUNNER_TEMP/release" CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
+
       - name: Save build cache
         if: success() && steps.cache.outputs.cache-hit != 'true' && inputs.cache-path != '' && inputs.cache-key-files != '' && github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
