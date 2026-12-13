@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- app-test also builds Release, so a Release only compile error fails before a release tag is pushed.
+
 ## 0.1.17
 
 - MinorUpdater: a check and the automatic install no longer open the release page when the app cannot replace itself. Only `installUpdate()` does.
