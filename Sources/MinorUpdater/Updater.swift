@@ -65,6 +65,9 @@ public final class Updater {
     /// Return false while a restart would hurt (for example during playback). The install waits for the next hour.
     public var canInstallNow: @MainActor () -> Bool = { true }
 
+    /// Gets what the user should be told once about an update, see `presentNotices(labels:)`.
+    public var onNotice: (@MainActor (UpdateNotice) -> Void)?
+
     private let client: GitHubReleaseClient?
     private let installer: UpdateInstaller?
     private let assetPrefix: String
@@ -80,6 +83,7 @@ public final class Updater {
         static let lastCheck = "MinorUpdater.lastCheck"
         static let lastAttempt = "MinorUpdater.lastAttempt"
         static let failure = "MinorUpdater.lastFailure"
+        static let reportedFailure = "MinorUpdater.reportedFailure"
     }
 
     public init(bundle: Bundle = .main, defaults: UserDefaults = .standard) {
@@ -130,7 +134,10 @@ public final class Updater {
 
     /// Checks on launch and then every hour.
     public func startAutomaticChecks() {
-        guard isAvailable, scheduler == nil else { return }
+        guard let installer, scheduler == nil else { return }
+        if let notice = PendingUpdate.takeNotice(from: defaults, running: installer.currentVersion) {
+            report(notice)
+        }
         scheduler = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.checkIfDue()
@@ -215,6 +222,7 @@ public final class Updater {
             }
             state = .installing
             try installer.install(staged)
+            PendingUpdate(from: installer.currentVersion, to: version, page: release.pageURL).save(to: defaults)
             try installer.scheduleRelaunch()
             log.info("Installed \(version, privacy: .public), relaunching")
             NSApp.terminate(nil)
@@ -250,6 +258,18 @@ public final class Updater {
               canInstallWithoutBrowser else { return }
         log.info("Installing the update automatically")
         await installUpdate()
+        if case .failed(let reason) = state, let version = pendingRelease?.version {
+            report(.failed(version, reason: reason, page: releasePage))
+        }
+    }
+
+    /// A failed version is reported once, the install is retried every hour.
+    func report(_ notice: UpdateNotice) {
+        if case .failed(let version, _, _) = notice {
+            guard defaults.string(forKey: Keys.reportedFailure) != version.description else { return }
+            defaults.set(version.description, forKey: Keys.reportedFailure)
+        }
+        onNotice?(notice)
     }
 
     private func checkIfDue() async {

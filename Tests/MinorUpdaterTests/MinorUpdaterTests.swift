@@ -64,6 +64,32 @@ final class MinorUpdaterTests: XCTestCase {
         XCTAssertNil(Updater(defaults: defaults).lastCheck)
     }
 
+    func testPendingUpdateIsJudgedByTheRunningVersionOnce() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
+        let old = SemanticVersion(major: 1, minor: 0, patch: 0)
+        let new = SemanticVersion(major: 1, minor: 1, patch: 0)
+        let page = try XCTUnwrap(URL(string: "https://github.com/o/r/releases/tag/1.1.0"))
+        PendingUpdate(from: old, to: new, page: page).save(to: defaults)
+        XCTAssertEqual(
+            PendingUpdate.takeNotice(from: defaults, running: new), .installed(from: old, to: new, page: page)
+        )
+        XCTAssertNil(PendingUpdate.takeNotice(from: defaults, running: new))
+
+        PendingUpdate(from: old, to: new).save(to: defaults)
+        XCTAssertEqual(PendingUpdate.takeNotice(from: defaults, running: old), .failed(new, reason: nil, page: nil))
+    }
+
+    @MainActor
+    func testFailureOfOneVersionIsReportedOnce() throws {
+        let updater = Updater(defaults: try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString)))
+        var notices: [UpdateNotice] = []
+        updater.onNotice = { notices.append($0) }
+        let failed = UpdateNotice.failed(SemanticVersion(major: 1, minor: 1, patch: 0), reason: "x", page: nil)
+        updater.report(failed)
+        updater.report(failed)
+        XCTAssertEqual(notices, [failed])
+    }
+
     func testSHA256() throws {
         let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try Data("abc".utf8).write(to: url)
