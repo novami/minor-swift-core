@@ -22,7 +22,9 @@ No external runtime dependencies.
   as the running app, same bundle ID, strictly newer version.
 - Disabled for unsigned / ad-hoc builds (local Debug).
 - With `automaticChecks` and `automaticInstall` (both on by default) a found update is installed at once and the app restarts.
-  The app can postpone it with `canInstallNow` (for example while it plays something). A failed install is not repeated.
+  The app can postpone it with `canInstallNow` (for example while it plays something). A failed install is tried again with the next check.
+- After the restart the user is told that the app was updated, and once per version that an automatic install failed.
+  The app passes localized texts to `presentNotices(labels:)` before `startAutomaticChecks()`.
 - A translocated app (quarantined and not moved by Finder) reports how to fix it instead of installing.
 - If the app location is not writable, it opens the release page instead.
 

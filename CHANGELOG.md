@@ -4,6 +4,10 @@
 
 - app-test also builds Release, so a Release only compile error fails before a release tag is pushed.
 
+## 0.1.18
+
+- MinorUpdater: the user is told after a restart that the app was updated, and once per version that an automatic install failed (`presentNotices(labels:)`, `onNotice`).
+
 ## 0.1.17
 
 - MinorUpdater: a check and the automatic install no longer open the release page when the app cannot replace itself. Only `installUpdate()` does.
