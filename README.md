@@ -26,7 +26,7 @@ No external runtime dependencies.
 - After the restart the user is told that the app was updated, and once per version that an automatic install failed.
   The app passes localized texts to `presentNotices(labels:)` before `startAutomaticChecks()`.
 - A translocated app (quarantined and not moved by Finder) reports how to fix it instead of installing.
-- If the app location is not writable, it opens the release page instead.
+- If the app location is not writable, a click installs into `~/Applications` and starts the app from there. Only if that fails, the system asks for an administrator password. The hourly automatic install never does either.
 
 ## Reusable workflows
 

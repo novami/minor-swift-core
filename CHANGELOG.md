@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.19
+
 - MinorUpdater: an app in a read-only folder (e.g. /Applications on a managed Mac) updates into ~/Applications and only if that fails asks for the administrator password. Settings show the found version instead of nothing, and the install no longer opens the browser.
 - app-test also builds Release, so a Release only compile error fails before a release tag is pushed.
 
