@@ -12,6 +12,10 @@ public struct UpdatesSection: View {
         public var checkFailed: String
         public var never: String
         public var checkNow: String
+        /// Shown when an update was found, gets the version.
+        public var available: @Sendable (String) -> String
+        /// Shown with it when the app folder is read-only for the user.
+        public var readOnlyLocation: String
         /// Shown when a found update waits because the app cannot restart now.
         public var postponed: String
         /// Shown while downloading, followed by the percentage.
@@ -33,6 +37,9 @@ public struct UpdatesSection: View {
             checkFailed: String = "The last check failed.",
             never: String = "Never",
             checkNow: String = "Check and update now",
+            available: @escaping @Sendable (String) -> String = { "Version \($0) is available." },
+            readOnlyLocation: String = "The app folder is read-only for you, so the update is installed into "
+                + "~/Applications. Only if that fails, the administrator password is asked.",
             postponed: String = "The update will be installed as soon as the app can restart.",
             downloading: String = "Downloading the update…",
             installing: String = "Downloaded. Installing and restarting the app…",
@@ -49,6 +56,8 @@ public struct UpdatesSection: View {
             self.checkFailed = checkFailed
             self.never = never
             self.checkNow = checkNow
+            self.available = available
+            self.readOnlyLocation = readOnlyLocation
             self.postponed = postponed
             self.downloading = downloading
             self.installing = installing
@@ -93,8 +102,16 @@ public struct UpdatesSection: View {
             switch updater.state {
             case .unavailable(let reason): Text(labels.reason(reason)).font(.callout).foregroundStyle(.secondary)
             case .failed(let message): Text(message).font(.callout).foregroundStyle(.red)
-            case .available where !updater.canInstallNow():
-                Text(labels.postponed).font(.callout).foregroundStyle(.secondary)
+            case .available(let version, _):
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(labels.available(version.description)).font(.callout.weight(.medium))
+                    if !updater.canInstallNow() {
+                        Text(labels.postponed)
+                    } else if !updater.canInstallInPlace {
+                        Text(labels.readOnlyLocation)
+                    }
+                }
+                .font(.callout).foregroundStyle(.secondary)
             case .downloading(let fraction):
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {

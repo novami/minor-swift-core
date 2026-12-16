@@ -127,6 +127,65 @@ struct UpdateInstaller: Sendable {
         _ = try FileManager.default.replaceItemAt(bundleURL, withItemAt: stagedApp)
     }
 
+    /// Where the app goes when its own folder is read-only.
+    var userApplicationsURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appending(path: "Applications")
+            .appending(path: bundleURL.lastPathComponent)
+    }
+
+    /// Installs where the app is, else into ~/Applications, else as administrator in the original place.
+    /// Returns the app to relaunch.
+    func installPreferringUserFolder(_ stagedApp: URL) throws -> URL {
+        if isLocationWritable {
+            try install(stagedApp)
+            return bundleURL
+        }
+        do {
+            return try installToUserApplications(stagedApp)
+        } catch {
+            try installAsAdministrator(stagedApp)
+            return bundleURL
+        }
+    }
+
+    func installToUserApplications(_ stagedApp: URL) throws -> URL {
+        let manager = FileManager.default
+        let destination = userApplicationsURL
+        try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if manager.fileExists(atPath: destination.path) {
+            _ = try manager.replaceItemAt(destination, withItemAt: stagedApp)
+        } else {
+            try manager.moveItem(at: stagedApp, to: destination)
+        }
+        return destination
+    }
+
+    /// Replaces the app in its place after the system asks for an administrator password.
+    /// The paths travel as arguments, never inside the script text.
+    func installAsAdministrator(_ stagedApp: URL) throws {
+        let script = """
+        on run argv
+            set target to quoted form of (item 1 of argv)
+            set source to quoted form of (item 2 of argv)
+            do shell script "/usr/bin/ditto " & source & " " & target & ".new && /bin/rm -rf " & target \
+                & " && /bin/mv " & target & ".new " & target with administrator privileges
+        end run
+        """
+        let process = Process()
+        process.executableURL = URL(filePath: "/usr/bin/osascript")
+        process.arguments = ["-e", script, bundleURL.path, stagedApp.path]
+        let errors = Pipe()
+        process.standardError = errors
+        process.standardOutput = FileHandle.nullDevice
+        try process.run()
+        let message = String(bytes: errors.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        process.waitUntilExit()
+        guard process.terminationStatus != 0 else { return }
+        throw message.contains("-128") ? UpdateError.adminCancelled : UpdateError.adminFailed(
+            message.trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+    }
+
     /// Starts a detached shell that reopens the app once this process exits.
     func scheduleRelaunch(of app: URL? = nil) throws {
         let process = Process()
