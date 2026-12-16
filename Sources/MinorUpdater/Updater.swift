@@ -179,27 +179,27 @@ public final class Updater {
     /// the version stays `.available` and the hourly automatic install picks it up.
     public func checkAndInstall() async {
         await checkForUpdates()
-        if case .available = state, canInstallNow(), canInstallWithoutBrowser { await installUpdate() }
+        if case .available = state, canInstallNow() { await installUpdate() }
     }
 
-    /// False when `installUpdate()` could only open the release page, which a check must never do.
-    /// A translocated app counts as installable, because the install only reports it.
-    private var canInstallWithoutBrowser: Bool {
+    /// False when the app folder is read-only for the user (e.g. /Applications on a managed Mac).
+    /// The update then goes to ~/Applications, or to the original place with an administrator password.
+    public var canInstallInPlace: Bool { installer?.isLocationWritable ?? true }
+
+    /// The hourly install never moves the app or asks for a password, only a click does.
+    private var canInstallUnattended: Bool {
         guard let installer else { return false }
         return installer.isTranslocated || installer.isLocationWritable
     }
 
     /// Downloads, verifies, replaces the bundle and relaunches. A translocated app reports `.translocated`.
-    /// Falls back to the release page when the app location is not writable (e.g. owned by another user).
+    /// When the app location is not writable the new version is installed into ~/Applications and started from
+    /// there, and only if that fails too the administrator is asked to replace the app where it is.
     public func installUpdate() async {
         guard let installer, let release = pendingRelease, let version = release.version else { return }
         guard !installer.isTranslocated else {
             log.info("The app is translocated, the quarantine mark can be removed")
             state = .translocated
-            return
-        }
-        guard installer.isLocationWritable else {
-            if let releasePage { NSWorkspace.shared.open(releasePage) }
             return
         }
         let name = "\(assetPrefix)-\(version).zip"
@@ -220,10 +220,18 @@ public final class Updater {
                     if case .downloading = self?.state { self?.state = .downloading(fraction) }
                 }
             }
+            defer { try? FileManager.default.removeItem(at: staged.deletingLastPathComponent()) }
             state = .installing
-            try installer.install(staged)
+            let relaunchURL: URL
+            do {
+                relaunchURL = try installer.installPreferringUserFolder(staged)
+            } catch UpdateError.adminCancelled {
+                log.info("The administrator password was not given")
+                state = .available(version, notes: release.notes)
+                return
+            }
             PendingUpdate(from: installer.currentVersion, to: version, page: release.pageURL).save(to: defaults)
-            try installer.scheduleRelaunch()
+            try installer.scheduleRelaunch(of: relaunchURL)
             log.info("Installed \(version, privacy: .public), relaunching")
             NSApp.terminate(nil)
             try? await Task.sleep(for: .seconds(3))
@@ -255,7 +263,7 @@ public final class Updater {
 
     private func installIfAllowed() async {
         guard automaticChecks, automaticInstall, case .available = state, canInstallNow(),
-              canInstallWithoutBrowser else { return }
+              canInstallUnattended else { return }
         log.info("Installing the update automatically")
         await installUpdate()
         if case .failed(let reason) = state, let version = pendingRelease?.version {
