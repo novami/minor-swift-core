@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- app-release stops a release whose version does not match its changelog (patch for fixes only, minor otherwise),
+  and takes the release notes also from a `## [X.Y.Z]` section.
+
 ## 0.1.19
 
 - MinorUpdater: an app in a read-only folder (e.g. /Applications on a managed Mac) updates into ~/Applications and only if that fails asks for the administrator password. Settings show the found version instead of nothing, and the install no longer opens the browser.

@@ -56,4 +56,7 @@ A dependency with a build plugin: list it in the app's `.github/trusted-package-
 
 ## Versioning
 
-Tags and releases are `major.minor.patch` without a prefix. Pushing a tag runs lint and tests and creates the GitHub Release; the tagged commit must be on `main`.
+Tags and releases are `major.minor.patch` without a prefix. `app-release.yml` compares the tag with the changelog
+entries since the previous tag: only fixes (`### Fixed` or `### Security`, or an entry starting `Fixed:` or
+`Security:`) raise the patch number, any other entry raises the minor number, and a new major number is a manual
+decision. Pushing a tag runs lint and tests and creates the GitHub Release; the tagged commit must be on `main`.
