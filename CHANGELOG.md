@@ -3,6 +3,7 @@
 ## Unreleased
 
 - app-test also builds Release, so a Release only compile error fails before a release tag is pushed.
+- app-test has an optional `cache-derived-data` input for large projects.
 
 ## 0.1.18
 
