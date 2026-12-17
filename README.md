@@ -25,6 +25,7 @@ No external runtime dependencies.
   The app can postpone it with `canInstallNow` (for example while it plays something). A failed install is tried again with the next check.
 - After the restart the user is told that the app was updated, and once per version that an automatic install failed.
   The app passes localized texts to `presentNotices(labels:)` before `startAutomaticChecks()`.
+  `installedNotes` (one item per line) lists what is new.
 - A translocated app (quarantined and not moved by Finder) reports how to fix it instead of installing.
 - If the app location is not writable, a click installs into `~/Applications` and starts the app from there. Only if that fails, the system asks for an administrator password. The hourly automatic install never does either.
 
