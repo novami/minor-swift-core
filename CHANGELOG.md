@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- MinorUpdater: the notice after an update can list what is new as bullets in a twice as wide window
+  (`UpdateNoticeLabels.installedNotes`).
 - app-release stops a release whose version does not match its changelog (patch for fixes only, minor otherwise),
   and takes the release notes also from a `## [X.Y.Z]` section.
 

@@ -25,11 +25,13 @@ public struct UpdateNoticeLabels: Sendable {
     public var ok: String
     public var whatsNew: String
     public var releasePage: String
+    /// What is new in the installed version, one item per line. Shown as a list in a wider window.
+    public var installedNotes: String
 
     public init(
         installedTitle: String, installedText: @escaping @Sendable (String, String) -> String,
         failedTitle: String, failedText: @escaping @Sendable (String, String?) -> String,
-        ok: String = "OK", whatsNew: String, releasePage: String
+        ok: String = "OK", whatsNew: String, releasePage: String, installedNotes: String = ""
     ) {
         self.installedTitle = installedTitle
         self.installedText = installedText
@@ -38,6 +40,7 @@ public struct UpdateNoticeLabels: Sendable {
         self.ok = ok
         self.whatsNew = whatsNew
         self.releasePage = releasePage
+        self.installedNotes = installedNotes
     }
 }
 
@@ -79,13 +82,14 @@ extension Updater {
         }
     }
 
-    private static func present(_ notice: UpdateNotice, labels: UpdateNoticeLabels) {
+    static func alert(for notice: UpdateNotice, labels: UpdateNoticeLabels) -> NSAlert {
         let alert = NSAlert()
         let pageButton: String
         switch notice {
         case .installed(let from, let to, _):
             alert.messageText = labels.installedTitle
             alert.informativeText = labels.installedText(from.description, to.description)
+            alert.accessoryView = notesList(labels.installedNotes)
             pageButton = labels.whatsNew
         case .failed(let version, let reason, _):
             alert.alertStyle = .warning
@@ -95,6 +99,36 @@ extension Updater {
         }
         alert.addButton(withTitle: labels.ok)
         if notice.page != nil { alert.addButton(withTitle: pageButton) }
+        return alert
+    }
+
+    /// A bulleted, left aligned list, about twice as wide as the text of a plain alert. Its width widens the alert.
+    private static func notesList(_ notes: String) -> NSView? {
+        let lines = notes.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        guard !lines.isEmpty else { return nil }
+        let width: CGFloat = 480
+        let indent: CGFloat = 14
+        let style = NSMutableParagraphStyle()
+        style.headIndent = indent
+        style.tabStops = [NSTextTab(textAlignment: .left, location: indent)]
+        style.paragraphSpacing = 8
+        let label = NSTextField(wrappingLabelWithString: "")
+        label.attributedStringValue = NSAttributedString(
+            string: lines.map { "•\t\($0)" }.joined(separator: "\n"),
+            attributes: [
+                .font: NSFont.systemFont(ofSize: NSFont.systemFontSize),
+                .foregroundColor: NSColor.labelColor,
+                .paragraphStyle: style,
+            ]
+        )
+        label.preferredMaxLayoutWidth = width
+        let height = label.sizeThatFits(NSSize(width: width, height: .greatestFiniteMagnitude)).height
+        label.frame = NSRect(x: 0, y: 0, width: width, height: height)
+        return label
+    }
+
+    private static func present(_ notice: UpdateNotice, labels: UpdateNoticeLabels) {
+        let alert = alert(for: notice, labels: labels)
         let open = { (response: NSApplication.ModalResponse) in
             if response == .alertSecondButtonReturn, let page = notice.page { NSWorkspace.shared.open(page) }
         }
