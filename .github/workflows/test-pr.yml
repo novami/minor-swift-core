@@ -1,0 +1,30 @@
+# Reusable: opens the pull request from `test` to main (if there is none) and turns on auto-merge, so a
+# push to `test` ends in main once the required checks pass and there is no conflict. The checks come from
+# the push itself, a pull request opened with the workflow token starts no workflows of its own.
+name: Test branch pull request
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  pull-request:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Open the pull request and enable auto-merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ -z "$(gh pr list --head test --base main --state open --json number --jq '.[0].number // empty')" ]; then
+            commits=$(gh api "repos/$GH_REPO/compare/main...test" --jq '[.commits[].commit.message | split("\n")[0]]')
+            title=$(jq -r '.[0]' <<<"$commits")
+            body=$(jq -r '.[] | "- " + .' <<<"$commits")
+            gh pr create --base main --head test --title "$title" --body "$body"
+          fi
+          gh pr merge test --auto --squash

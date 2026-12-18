@@ -1,0 +1,14 @@
+name: Test branch
+
+on:
+  push:
+    branches: [test]
+
+permissions: {}
+
+jobs:
+  pull-request:
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: ./.github/workflows/test-pr.yml
