@@ -27,4 +27,11 @@ jobs:
             title=$(gh api "repos/$GH_REPO/compare/main...test" --jq '.commits[-1].commit.message | split("\n")[0]')
             gh pr create --base main --head test --title "$title" --body ""
           fi
-          gh pr merge test --auto --squash
+          # Auto-merge is refused when the checks are already green (the pull request is mergeable at
+          # once) or the state is still settling, so merge directly then and retry for a while.
+          for _ in $(seq 1 12); do
+            gh pr merge test --auto --squash && exit 0
+            gh pr merge test --squash && exit 0
+            sleep 20
+          done
+          exit 1
