@@ -22,9 +22,9 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "$(gh pr list --head test --base main --state open --json number --jq '.[0].number // empty')" ]; then
-            commits=$(gh api "repos/$GH_REPO/compare/main...test" --jq '[.commits[].commit.message | split("\n")[0]]')
-            title=$(jq -r '.[0]' <<<"$commits")
-            body=$(jq -r '.[] | "- " + .' <<<"$commits")
-            gh pr create --base main --head test --title "$title" --body "$body"
+            # The branch is kept after a squash merge, so older commits stay in the comparison: the
+            # newest one names the pull request and the body stays empty.
+            title=$(gh api "repos/$GH_REPO/compare/main...test" --jq '.commits[-1].commit.message | split("\n")[0]')
+            gh pr create --base main --head test --title "$title" --body ""
           fi
           gh pr merge test --auto --squash
