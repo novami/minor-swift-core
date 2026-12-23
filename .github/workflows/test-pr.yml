@@ -1,10 +1,15 @@
 # Reusable: opens the pull request from `test` to main (if there is none) and turns on auto-merge, so a
-# push to `test` ends in main once the required checks pass and there is no conflict. The checks come from
-# the push itself, a pull request opened with the workflow token starts no workflows of its own.
+# push to `test` ends in main once the required checks pass and there is no conflict.
+# With the TEST_PR_TOKEN secret (a fine-grained token with Contents and Pull requests write) the pull
+# request and its squash commit are authored by the owner of the token, without it by the Actions bot.
+# The token's pull request starts its own workflows and its merge starts those of main.
 name: Test branch pull request
 
 on:
   workflow_call:
+    secrets:
+      TEST_PR_TOKEN:
+        required: false
 
 permissions: {}
 
@@ -17,7 +22,7 @@ jobs:
     steps:
       - name: Open the pull request and enable auto-merge
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.TEST_PR_TOKEN || github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail

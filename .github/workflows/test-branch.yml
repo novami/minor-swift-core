@@ -12,3 +12,5 @@ jobs:
       contents: write
       pull-requests: write
     uses: ./.github/workflows/test-pr.yml
+    secrets:
+      TEST_PR_TOKEN: ${{ secrets.TEST_PR_TOKEN }}
