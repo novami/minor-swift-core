@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Security: MinorUpdater checks the signature and the version again on the copy made with administrator rights, right
+  before it replaces the app. The copy belongs to root, so it cannot be changed after the check.
+- Fixed: MinorUpdater puts the old app back when the replacement with administrator rights fails.
+- Fixed: MinorUpdater no longer blocks the app while it copies the update or waits for the administrator password.
+
 ## 0.2.1
 
 - Fixed: MinorUpdater no longer hangs while quitting for an update when the app replies to `applicationShouldTerminate`

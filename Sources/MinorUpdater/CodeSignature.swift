@@ -15,14 +15,19 @@ enum CodeSignature {
         return (info as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String
     }
 
-    /// Requires a valid Developer ID Application signature from the given team for the given bundle ID.
+    /// A Developer ID Application signature of the given team for the given bundle ID.
+    static func requirement(identifier: String, teamID: String) -> String {
+        """
+        anchor apple generic and identifier "\(identifier)" \
+        and certificate 1[field.1.2.840.113635.100.6.2.6] \
+        and certificate leaf[field.1.2.840.113635.100.6.1.13] \
+        and certificate leaf[subject.OU] = "\(teamID)"
+        """
+    }
+
+    /// Requires a valid signature that meets `requirement(identifier:teamID:)`.
     static func verify(bundle url: URL, identifier: String, teamID: String) throws {
-        let requirementText = """
-            anchor apple generic and identifier "\(identifier)" \
-            and certificate 1[field.1.2.840.113635.100.6.2.6] \
-            and certificate leaf[field.1.2.840.113635.100.6.1.13] \
-            and certificate leaf[subject.OU] = "\(teamID)"
-            """
+        let requirementText = Self.requirement(identifier: identifier, teamID: teamID)
         var staticCode: SecStaticCode?
         var requirement: SecRequirement?
         try check(SecStaticCodeCreateWithPath(url as CFURL, [], &staticCode))
