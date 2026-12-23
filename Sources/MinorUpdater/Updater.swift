@@ -233,7 +233,7 @@ public final class Updater {
             PendingUpdate(from: installer.currentVersion, to: version, page: release.pageURL).save(to: defaults)
             try installer.scheduleRelaunch(of: relaunchURL)
             log.info("Installed \(version, privacy: .public), relaunching")
-            NSApp.terminate(nil)
+            quitFromRunLoop()
             try? await Task.sleep(for: .seconds(3))
             if state == .installing { state = .restartNeeded }
         } catch {
@@ -253,7 +253,7 @@ public final class Updater {
             try installer.scheduleRelaunch(of: original)
             log.info("Quarantine removed, relaunching")
             state = .installing
-            NSApp.terminate(nil)
+            quitFromRunLoop()
             try? await Task.sleep(for: .seconds(3))
             if state == .installing { state = .restartNeeded }
         } catch {

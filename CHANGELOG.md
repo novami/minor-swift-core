@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixed: MinorUpdater no longer hangs while quitting for an update when the app replies to `applicationShouldTerminate`
+  later from the main actor.
+
 ## 0.2.0
 
 - MinorUpdater: the notice after an update can list what is new as bullets in a twice as wide window
