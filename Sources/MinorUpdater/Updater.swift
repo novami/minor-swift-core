@@ -224,7 +224,7 @@ public final class Updater {
             state = .installing
             let relaunchURL: URL
             do {
-                relaunchURL = try installer.installPreferringUserFolder(staged)
+                relaunchURL = try await installer.installPreferringUserFolder(staged)
             } catch UpdateError.adminCancelled {
                 log.info("The administrator password was not given")
                 state = .available(version, notes: release.notes)

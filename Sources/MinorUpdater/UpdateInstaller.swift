@@ -135,7 +135,9 @@ struct UpdateInstaller: Sendable {
 
     /// Installs where the app is, else into ~/Applications, else as administrator in the original place.
     /// Returns the app to relaunch.
-    func installPreferringUserFolder(_ stagedApp: URL) throws -> URL {
+    /// Runs off the main actor, the copy and the password dialog can take long.
+    @concurrent
+    func installPreferringUserFolder(_ stagedApp: URL) async throws -> URL {
         if isLocationWritable {
             try install(stagedApp)
             return bundleURL
@@ -160,20 +162,45 @@ struct UpdateInstaller: Sendable {
         return destination
     }
 
+    /// Copies the app next to the target, checks the copy and only then swaps it in. Run as root, the copy belongs
+    /// to root, so nothing of the user can change it after the check. The old app returns when the swap fails.
+    /// Arguments: the installed app, the new app, the code requirement.
+    static let replaceScript = """
+        umask 022
+        work=$(/usr/bin/mktemp -d "$1.XXXXXX") || exit 1
+        trap '/bin/rm -rf "$work"' EXIT
+        /bin/cp -R "$2" "$work/new.app" || exit 1
+        [ ! -L "$work/new.app" ] || exit 1
+        /usr/bin/codesign --verify --deep --strict --all-architectures -R "=$3" "$work/new.app" || exit 1
+        /bin/mv "$1" "$work/old.app" || exit 1
+        /bin/mv "$work/new.app" "$1" && exit 0
+        /bin/mv "$work/old.app" "$1" || trap - EXIT
+        exit 1
+        """
+
+    /// The signature `stage` asked for and a newer version, so an older signed app cannot be slipped in either.
+    var replaceRequirement: String {
+        CodeSignature.requirement(identifier: bundleIdentifier, teamID: teamID)
+            + " and info[CFBundleShortVersionString] > \"\(currentVersion)\""
+    }
+
     /// Replaces the app in its place after the system asks for an administrator password.
     /// The paths travel as arguments, never inside the script text.
     func installAsAdministrator(_ stagedApp: URL) throws {
         let script = """
         on run argv
-            set target to quoted form of (item 1 of argv)
-            set source to quoted form of (item 2 of argv)
-            do shell script "/usr/bin/ditto " & source & " " & target & ".new && /bin/rm -rf " & target \
-                & " && /bin/mv " & target & ".new " & target with administrator privileges
+            set command to "/bin/sh -c"
+            repeat with argument in argv
+                set command to command & " " & quoted form of (argument as text)
+            end repeat
+            do shell script command with administrator privileges
         end run
         """
         let process = Process()
         process.executableURL = URL(filePath: "/usr/bin/osascript")
-        process.arguments = ["-e", script, bundleURL.path, stagedApp.path]
+        process.arguments = [
+            "-e", script, Self.replaceScript, "install", bundleURL.path, stagedApp.path, replaceRequirement
+        ]
         let errors = Pipe()
         process.standardError = errors
         process.standardOutput = FileHandle.nullDevice
