@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.1
+
 - Fixed: MinorUpdater no longer hangs while quitting for an update when the app replies to `applicationShouldTerminate`
   later from the main actor.
 
