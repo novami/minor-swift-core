@@ -1,0 +1,144 @@
+# Reusable: releases what is under "Unreleased" in CHANGELOG.md of main, once a day at 8:00 in Prague.
+# Scheduled workflows run from the default branch (`test`), so main is checked out here. Commits and tags
+# of GITHUB_TOKEN start no workflows, therefore TEST_PR_TOKEN (Contents and Pull requests write).
+name: Daily release
+
+on:
+  workflow_call:
+    inputs:
+      tests:
+        description: Name of the check that must pass on the release commit.
+        type: string
+        default: "test / xctest"
+      dry-run:
+        description: Says what would be released and changes nothing.
+        type: boolean
+        default: false
+      tools-ref:
+        description: Commit of minor-swift-core with the script.
+        type: string
+        required: true
+    secrets:
+      TEST_PR_TOKEN:
+        required: true
+
+# The caller's job needs contents: read, checks: read and actions: write.
+permissions: {}
+
+concurrency:
+  group: daily-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions:
+      contents: read
+      checks: read
+      actions: write
+    env:
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Is it 8:00 in Prague
+        id: time
+        env:
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          # Cron is in UTC and starts late at times, so the offset of the day decides which of the two entries counts.
+          hour=$((8 - $(TZ=Europe/Prague date +%z | cut -c2-3 | sed 's/^0//')))
+          if [ "$EVENT" != schedule ] || [ "$(cut -d' ' -f2 <<< "$SCHEDULE")" = "$hour" ]; then echo "go=true" >> "$GITHUB_OUTPUT"; fi
+          echo "date=$(TZ=Europe/Prague date +%F)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.time.outputs.go == 'true'
+        with:
+          ref: main
+          fetch-depth: 0
+          path: repo
+          token: ${{ secrets.TEST_PR_TOKEN }}
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.time.outputs.go == 'true'
+        with:
+          repository: novami/minor-swift-core
+          ref: ${{ inputs.tools-ref }}
+          path: tools
+          persist-credentials: false
+
+      - name: Prepare the version
+        id: version
+        if: steps.time.outputs.go == 'true'
+        env:
+          DATE: ${{ steps.time.outputs.date }}
+        run: |
+          version=$(python3 -I tools/Tools/prepare-release.py repo "$DATE" --write 2> >(tee "$RUNNER_TEMP/said" >&2)) \
+            || { echo "::error::$(cat "$RUNNER_TEMP/said")"; exit 1; }
+          if [ -z "$version" ]; then echo "Nothing to release." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::'$version' is not a version"; exit 1; }
+          last=$(git -C repo for-each-ref --sort=-creatordate --count=1 --format='%(creatordate:short)' refs/tags)
+          if [ "$last" = "$DATE" ]; then echo "Released today already, $version waits." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          { echo "Release $version"; echo '```diff'; git -C repo diff; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Merge the release commit
+        id: merge
+        if: steps.version.outputs.version && !inputs.dry-run
+        env:
+          GH_TOKEN: ${{ secrets.TEST_PR_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        working-directory: repo
+        run: |
+          set -euo pipefail
+          user=$(gh api user --jq '"\(.id)+\(.login)@users.noreply.github.com \(.login)"')
+          git config user.email "${user%% *}"; git config user.name "${user#* }"
+          git switch -c "release-$VERSION"
+          git commit -am "Release $VERSION"
+          git push origin "release-$VERSION"
+          gh pr create --base main --head "release-$VERSION" --title "Release $VERSION" --body "See CHANGELOG.md."
+          for _ in $(seq 1 12); do
+            gh pr merge "release-$VERSION" --auto --squash && break
+            gh pr merge "release-$VERSION" --squash && break
+            sleep 20
+          done
+          for _ in $(seq 1 60); do
+            commit=$(gh pr view "release-$VERSION" --json state,mergeCommit --jq 'select(.state == "MERGED") | .mergeCommit.oid')
+            [ -n "$commit" ] && { echo "commit=$commit" >> "$GITHUB_OUTPUT"; exit 0; }
+            sleep 20
+          done
+          echo "::error::The pull request of $VERSION was not merged"; exit 1
+
+      - name: Wait for the tests of the release commit
+        if: steps.merge.outputs.commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ steps.merge.outputs.commit }}
+          TESTS: ${{ inputs.tests }}
+        run: |
+          reruns=0
+          for _ in $(seq 1 500); do
+            state=$(gh api --method GET "repos/$GH_REPO/commits/$COMMIT/check-runs" -f check_name="$TESTS" -f filter=latest \
+              --jq '[.check_runs[] | select(.app.slug == "github-actions")] | max_by(.id) | if . == null then "missing" elif .status == "completed" then .conclusion else "running" end')
+            case "$state" in
+              success) exit 0 ;;
+              running|missing) ;;
+              cancelled) # no macOS machine was free
+                [ "$reruns" -lt 10 ] || break
+                run=$(gh run list --commit "$COMMIT" --workflow ci.yml --branch main --json databaseId,status --jq '[.[] | select(.status == "completed")][0].databaseId // empty')
+                if [ -n "$run" ]; then gh run rerun "$run" --failed && reruns=$((reruns + 1)); fi ;;
+              *) break ;;
+            esac
+            sleep 30
+          done
+          echo "::error::'$TESTS' of $COMMIT is '$state'. Nothing was tagged."; exit 1
+
+      - name: Tag the release
+        if: steps.merge.outputs.commit
+        env:
+          GH_TOKEN: ${{ secrets.TEST_PR_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+          COMMIT: ${{ steps.merge.outputs.commit }}
+        run: |
+          gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$VERSION" -f sha="$COMMIT"
+          gh api -X DELETE "repos/$GH_REPO/git/refs/heads/release-$VERSION"

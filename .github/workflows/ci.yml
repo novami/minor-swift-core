@@ -17,6 +17,12 @@ jobs:
   lint:
     uses: ./.github/workflows/lint.yml
 
+  tools:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: python3 Tools/test_prepare_release.py
+
   test:
     # Own pull requests (and pushes to the test branch) are tested locally and again on main after the merge. A skipped job passes the
     # required check. Pull requests from forks and Dependabot are tested here.
