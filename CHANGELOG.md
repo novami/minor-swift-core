@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.2
 
 - Security: MinorUpdater checks the signature and the version again on the copy made with administrator rights, right
   before it replaces the app. The copy belongs to root, so it cannot be changed after the check.
