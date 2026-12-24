@@ -97,15 +97,14 @@ jobs:
           git commit -am "Release $VERSION"
           git push origin "release-$VERSION"
           gh pr create --base main --head "release-$VERSION" --title "Release $VERSION" --body "See CHANGELOG.md."
-          for _ in $(seq 1 12); do
-            gh pr merge "release-$VERSION" --auto --squash && break
-            gh pr merge "release-$VERSION" --squash && break
-            sleep 20
-          done
           for _ in $(seq 1 60); do
-            commit=$(gh pr view "release-$VERSION" --json state,mergeCommit --jq 'select(.state == "MERGED") | .mergeCommit.oid')
-            [ -n "$commit" ] && { echo "commit=$commit" >> "$GITHUB_OUTPUT"; exit 0; }
+            # GitHub refuses auto-merge when the checks are green already, and at times accepts it without turning it on.
+            if [ "$(gh pr view "release-$VERSION" --json state,autoMergeRequest --jq '.state == "OPEN" and .autoMergeRequest == null')" = true ]; then
+              gh pr merge "release-$VERSION" --auto --squash || gh pr merge "release-$VERSION" --squash || true
+            fi
             sleep 20
+            commit=$(gh pr view "release-$VERSION" --json state,mergeCommit --jq 'select(.state == "MERGED") | .mergeCommit.oid')
+            if [ -n "$commit" ]; then echo "commit=$commit" >> "$GITHUB_OUTPUT"; exit 0; fi
           done
           echo "::error::The pull request of $VERSION was not merged"; exit 1
 
