@@ -61,13 +61,17 @@ class PrepareRelease(unittest.TestCase):
         self.assertEqual((done.returncode, done.stdout), (0, ""))
 
     def test_old_notes_of_the_update_window(self):
-        path = "Resources/Localization/en-US.json"
-        self.write(path, '{ "updates": { "notes": "One" } }')
-        self.assertEqual(self.run_script("- New.").returncode, 1)
-        self.write(path, '{ "updates": { "notes": "Two" } }')
-        self.write("CHANGELOG.md", "## Unreleased\n\n- New.\n\n## 0.7.3\n")
-        done = subprocess.run([sys.executable, "-I", str(SCRIPT), str(self.root), "2026-12-25"], capture_output=True, text=True)
-        self.assertEqual(done.stdout, "0.8.0\n", done.stderr)
+        catalog = '{ "strings": { "updates.notes": { "localizations": { "en": "%s" } } } }'
+        for path, text in [("Resources/Localization/en-US.json", '{ "updates": { "notes": "%s" } }'), ("App/Localizable.xcstrings", catalog)]:
+            with self.subTest(path):
+                self.write(path, text % "One")
+                done = self.run_script("- New.")
+                self.assertEqual((done.returncode, done.stderr), (1, "updates.notes are still those of 0.7.3\n"))
+                self.write(path, text % "Two")
+                self.write("CHANGELOG.md", "## Unreleased\n\n- New.\n\n## 0.7.3\n")
+                done = subprocess.run([sys.executable, "-I", str(SCRIPT), str(self.root), "2026-12-25"], capture_output=True, text=True)
+                self.assertEqual(done.stdout, "0.8.0\n", done.stderr)
+                (self.root / path).unlink()
 
 
 if __name__ == "__main__":
