@@ -33,10 +33,15 @@ jobs:
             gh pr create --base main --head test --title "$title" --body ""
           fi
           # Auto-merge is refused when the checks are already green (the pull request is mergeable at
-          # once) or the state is still settling, so merge directly then and retry for a while.
+          # once) or the state is still settling, so merge directly then and retry for a while. Right after
+          # the pull request is made GitHub may also accept it and not turn it on, so look at the result.
+          number=$(gh pr list --head test --base main --state open --json number --jq '.[0].number // empty')
+          [ -n "$number" ] || exit 0
           for _ in $(seq 1 12); do
-            gh pr merge test --auto --squash && exit 0
-            gh pr merge test --squash && exit 0
-            sleep 20
+            gh pr merge "$number" --auto --squash || gh pr merge "$number" --squash || true
+            sleep 10
+            state=$(gh pr view "$number" --json state,autoMergeRequest --jq 'if .state == "MERGED" or .autoMergeRequest != null then "done" else "open" end')
+            [ "$state" = "done" ] && exit 0
+            sleep 10
           done
           exit 1
