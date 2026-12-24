@@ -7,6 +7,7 @@ number, a "Breaking:" entry the major one (the minor one before 1.0.0), anything
 
 usage: prepare-release.py <repository> <date YYYY-MM-DD> [--write]
 """
+import json
 import pathlib
 import re
 import subprocess
@@ -14,6 +15,11 @@ import sys
 
 VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
 FIXES = {"fixed", "security"}
+# Where the applications keep the texts of the window after an update.
+NOTES = {
+    "Resources/Localization/en-US.json": ("updates", "notes"),
+    "App/Localizable.xcstrings": ("strings", "updates.notes", "localizations"),
+}
 
 
 def unreleased(changelog):
@@ -59,6 +65,13 @@ def heading(changelog, version, date):
     return "## " + (f"[{version}]" if bracket else version) + (f" - {date}" if dated else "")
 
 
+def notes(text, keys):
+    value = json.loads(text)
+    for key in keys:
+        value = value.get(key) if isinstance(value, dict) else None
+    return value
+
+
 def main():
     root, date, write = pathlib.Path(sys.argv[1]), sys.argv[2], "--write" in sys.argv
     if not re.fullmatch(r"\d{4}-\d\d-\d\d", date):
@@ -87,15 +100,13 @@ def main():
         sys.exit(f"The tag {version} exists")
 
     # The window after an update shows them, those of the last release must not come again.
-    notes = root / "Resources/Localization/en-US.json"
-    if notes.exists() and '"updates"' in notes.read_text(encoding="utf-8"):
-        def lines(content):
-            section = re.search(r'"updates": \{.*?"notes": ("(?:[^"\\]|\\.)*")', content, re.S)
-            return section and section.group(1)
-        now = lines(notes.read_text(encoding="utf-8"))
-        old = lines(git("show", ".".join(map(str, previous)) + ":Resources/Localization/en-US.json"))
-        if now and now == old:
-            sys.exit(f"updates.notes are still those of {'.'.join(map(str, previous))}")
+    last = ".".join(map(str, previous))
+    for name, keys in NOTES.items():
+        if (root / name).exists():
+            now = notes((root / name).read_text(encoding="utf-8"), keys)
+            known = git("ls-tree", "--name-only", last, "--", name).strip()
+            if now and known and now == notes(git("show", f"{last}:{name}"), keys):
+                sys.exit(f"updates.notes are still those of {last}")
 
     if write:
         start, end = found
