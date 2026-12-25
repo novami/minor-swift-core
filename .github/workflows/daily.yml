@@ -1,10 +1,10 @@
 name: Daily release
 
-# Both times are UTC, the reusable workflow lets through the one that is 8:00 in Prague that day.
+# Both times are UTC, the reusable workflow lets through the one that is 7:47 in Prague that day.
 on:
   schedule:
-    - cron: "0 6 * * *"
-    - cron: "0 7 * * *"
+    - cron: "47 5 * * *"
+    - cron: "47 6 * * *"
   workflow_dispatch:
     inputs:
       dry-run:
