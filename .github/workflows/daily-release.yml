@@ -1,6 +1,7 @@
-# Reusable: releases what is under "Unreleased" in CHANGELOG.md of main, once a day at 8:00 in Prague.
-# Scheduled workflows run from the default branch (`test`), so main is checked out here. Commits and tags
-# of GITHUB_TOKEN start no workflows, therefore TEST_PR_TOKEN (Contents and Pull requests write).
+# Reusable: releases what is under "Unreleased" in CHANGELOG.md of main, once a day at 7:47 in Prague.
+# GitHub is busy at full hours and may drop scheduled runs then. They run from the default branch (`test`),
+# so main is checked out here. Commits and tags of GITHUB_TOKEN start no workflows, therefore TEST_PR_TOKEN
+# (Contents and Pull requests write).
 name: Daily release
 
 on:
@@ -40,14 +41,14 @@ jobs:
     env:
       GH_REPO: ${{ github.repository }}
     steps:
-      - name: Is it 8:00 in Prague
+      - name: Is it 7:47 in Prague
         id: time
         env:
           EVENT: ${{ github.event_name }}
           SCHEDULE: ${{ github.event.schedule }}
         run: |
           # Cron is in UTC and starts late at times, so the offset of the day decides which of the two entries counts.
-          hour=$((8 - $(TZ=Europe/Prague date +%z | cut -c2-3 | sed 's/^0//')))
+          hour=$((7 - $(TZ=Europe/Prague date +%z | cut -c2-3 | sed 's/^0//')))
           if [ "$EVENT" != schedule ] || [ "$(cut -d' ' -f2 <<< "$SCHEDULE")" = "$hour" ]; then echo "go=true" >> "$GITHUB_OUTPUT"; fi
           echo "date=$(TZ=Europe/Prague date +%F)" >> "$GITHUB_OUTPUT"
 
