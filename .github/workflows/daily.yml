@@ -1,10 +1,9 @@
 name: Daily release
 
-# Both times are UTC, the reusable workflow lets through the one that is 7:47 in Prague that day.
+# UTC, so 3:15 in Prague in winter and 4:15 in summer. GitHub often starts it hours later.
 on:
   schedule:
-    - cron: "47 5 * * *"
-    - cron: "47 6 * * *"
+    - cron: "15 2 * * *"
   workflow_dispatch:
     inputs:
       dry-run:
