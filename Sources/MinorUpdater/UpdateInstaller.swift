@@ -84,9 +84,15 @@ struct UpdateInstaller: Sendable {
         return app
     }
 
+    func removeKept(except version: SemanticVersion) {
+        let manager = FileManager.default
+        let all = (try? manager.contentsOfDirectory(at: keptFolder, includingPropertiesForKeys: nil)) ?? []
+        for old in all where old.lastPathComponent != version.description { try? manager.removeItem(at: old) }
+    }
+
     func removeKept() { try? FileManager.default.removeItem(at: keptFolder) }
 
-    /// Downloads the version and returns the verified app, kept until the app quits. Older ones are removed.
+    /// Downloads the version and returns the verified app, kept until the app quits.
     @concurrent
     func stage(
         _ asset: GitHubReleaseAsset, version: SemanticVersion, progress: @escaping @Sendable (Double?) -> Void
@@ -113,12 +119,9 @@ struct UpdateInstaller: Sendable {
         guard let app = contents.first(where: { $0.pathExtension == "app" }) else { throw UpdateError.archiveInvalid }
         guard try verify(app) == version else { throw UpdateError.archiveInvalid }
 
-        for old in try manager.contentsOfDirectory(at: keptFolder, includingPropertiesForKeys: nil)
-        where old.lastPathComponent != unpacked.lastPathComponent {
-            try? manager.removeItem(at: old)
-        }
         let kept = keptURL(version)
         try manager.createDirectory(at: kept.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? manager.removeItem(at: kept) // a damaged one, a good one is not downloaded again
         try manager.moveItem(at: app, to: kept)
         return kept
     }
