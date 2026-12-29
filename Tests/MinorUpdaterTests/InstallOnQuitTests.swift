@@ -133,6 +133,19 @@ final class InstallOnQuitTests: XCTestCase {
         XCTAssertEqual(notices.count, 1)
     }
 
+    /// The toolbar does not show the state, so the click must say why nothing happens.
+    func testAClickInATranslocatedAppTellsWhy() async throws {
+        installed = try TestApp.make(folder.appending(path: "AppTranslocation/Test.app"), version: "0.9.0")
+        let (updater, _) = try makeUpdater()
+        var notices: [UpdateNotice] = []
+        updater.onNotice = { notices.append($0) }
+        updater.found(try release("0.10.0"), running: old)
+        await updater.restartAndUpdate()
+        XCTAssertEqual(updater.state, .translocated)
+        guard case .failed(new, .some, _) = notices.first else { return XCTFail("The click says nothing") }
+        XCTAssertEqual(try version(), "0.9.0")
+    }
+
     func testARefusedRestartKeepsTheUpdateForTheQuit() async throws {
         let (updater, _) = try makeUpdater()
         _ = try keep("0.10.0")
