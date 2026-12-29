@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.3
+
 - Fixed: after an update the app opens its windows and works at once. What is new shows in a window of its own that nothing waits for,
   and that does not take the keyboard.
 
