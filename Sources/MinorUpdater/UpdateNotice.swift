@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 
 /// What happened with an update, to be told to the user once.
 public enum UpdateNotice: Equatable, Sendable {
@@ -25,7 +25,7 @@ public struct UpdateNoticeLabels: Sendable {
     public var ok: String
     public var whatsNew: String
     public var releasePage: String
-    /// What is new in the installed version, one item per line. Shown as a list in a wider window.
+    /// What is new in the installed version, one item per line. Shown as a list.
     public var installedNotes: String
 
     public init(
@@ -72,72 +72,9 @@ struct PendingUpdate {
 }
 
 extension Updater {
-    /// Shows a notice as a sheet of the front window, or as its own alert when no window is open.
+    /// Shows a notice in a window of its own, once the app has opened its windows. The app does not wait for it.
     /// Call before `startAutomaticChecks()`.
     public func presentNotices(labels: UpdateNoticeLabels) {
-        onNotice = { notice in
-            // Later, so a launch can finish and open its windows first. Not a task: a modal alert inside one
-            // would hold up every other task of the main actor.
-            RunLoop.main.perform { MainActor.assumeIsolated { Self.present(notice, labels: labels) } }
-        }
-    }
-
-    static func alert(for notice: UpdateNotice, labels: UpdateNoticeLabels) -> NSAlert {
-        let alert = NSAlert()
-        let pageButton: String
-        switch notice {
-        case .installed(let from, let to, _):
-            alert.messageText = labels.installedTitle
-            alert.informativeText = labels.installedText(from.description, to.description)
-            alert.accessoryView = notesList(labels.installedNotes)
-            pageButton = labels.whatsNew
-        case .failed(let version, let reason, _):
-            alert.alertStyle = .warning
-            alert.messageText = labels.failedTitle
-            alert.informativeText = labels.failedText(version.description, reason)
-            pageButton = labels.releasePage
-        }
-        alert.addButton(withTitle: labels.ok)
-        if notice.page != nil { alert.addButton(withTitle: pageButton) }
-        return alert
-    }
-
-    /// A bulleted, left aligned list, about twice as wide as the text of a plain alert. Its width widens the alert.
-    private static func notesList(_ notes: String) -> NSView? {
-        let lines = notes.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        guard !lines.isEmpty else { return nil }
-        let width: CGFloat = 480
-        let indent: CGFloat = 14
-        let style = NSMutableParagraphStyle()
-        style.headIndent = indent
-        style.tabStops = [NSTextTab(textAlignment: .left, location: indent)]
-        style.paragraphSpacing = 8
-        let label = NSTextField(wrappingLabelWithString: "")
-        label.attributedStringValue = NSAttributedString(
-            string: lines.map { "•\t\($0)" }.joined(separator: "\n"),
-            attributes: [
-                .font: NSFont.systemFont(ofSize: NSFont.systemFontSize),
-                .foregroundColor: NSColor.labelColor,
-                .paragraphStyle: style,
-            ]
-        )
-        label.preferredMaxLayoutWidth = width
-        let height = label.sizeThatFits(NSSize(width: width, height: .greatestFiniteMagnitude)).height
-        label.frame = NSRect(x: 0, y: 0, width: width, height: height)
-        return label
-    }
-
-    private static func present(_ notice: UpdateNotice, labels: UpdateNoticeLabels) {
-        let alert = alert(for: notice, labels: labels)
-        let open = { (response: NSApplication.ModalResponse) in
-            if response == .alertSecondButtonReturn, let page = notice.page { NSWorkspace.shared.open(page) }
-        }
-        NSApp.activate()
-        let window = [NSApp.keyWindow, NSApp.mainWindow].compactMap { $0 }.first { $0.isVisible && $0.canBecomeMain }
-        if let window {
-            alert.beginSheetModal(for: window) { response in MainActor.assumeIsolated { open(response) } }
-        } else {
-            open(alert.runModal())
-        }
+        onNotice = { UpdateNoticePanel.show($0, labels: labels) }
     }
 }
