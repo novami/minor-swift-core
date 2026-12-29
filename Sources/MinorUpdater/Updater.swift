@@ -204,9 +204,14 @@ extension Updater {
             if pendingRelease == nil { await checkForUpdates() }
             await prepare()
             // The click came from the window of the app, which does not show the state.
-            if case .failed(let reason) = state {
-                if let version = pendingRelease?.version {
-                    onNotice?(.failed(version, reason: reason, page: releasePage))
+            let failure: String? = switch state {
+            case .failed(let reason): reason
+            case .translocated: UpdateError.translocated.localizedDescription
+            default: nil
+            }
+            if let failure {
+                if let version = pendingRelease?.version ?? waiting?.version {
+                    onNotice?(.failed(version, reason: failure, page: releasePage))
                 }
                 return
             }
