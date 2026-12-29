@@ -198,13 +198,17 @@ extension Updater {
 
     /// The user's click on the offered update. Downloads it first when it is not ready yet.
     public func restartAndUpdate() async {
-        if prepared == nil {
+        // A newer version than the downloaded one may be offered meanwhile.
+        if prepared == nil || prepared?.version != waiting?.version {
             guard !state.isBusy else { return }
             if pendingRelease == nil { await checkForUpdates() }
             await prepare()
             // The click came from the window of the app, which does not show the state.
-            if case .failed(let reason) = state, let version = pendingRelease?.version {
-                onNotice?(.failed(version, reason: reason, page: releasePage))
+            if case .failed(let reason) = state {
+                if let version = pendingRelease?.version {
+                    onNotice?(.failed(version, reason: reason, page: releasePage))
+                }
+                return
             }
         }
         await restart()
@@ -243,6 +247,7 @@ extension Updater {
             }
             guard let app else { return }
             prepared = Prepared(app: app, version: version, page: release.pageURL)
+            installer.removeKept(except: version) // only now, a quit in the meantime installs the older one
             state = .ready(version)
             offer(version, page: release.pageURL, installsOnQuit: canInstallInPlace && automaticUpdates)
             log.info("Update \(version, privacy: .public) is ready")
@@ -336,7 +341,11 @@ extension Updater {
         guard automaticUpdates, case .available = state, let installer,
               installer.isTranslocated || installer.isLocationWritable else { return }
         await prepare()
-        guard automaticUpdates else { return discardPrepared() } // switched off during the download
+        guard automaticUpdates else { // switched off during the download, which may have failed by that
+            discardPrepared()
+            state = .idle
+            return
+        }
         if case .failed(let reason) = state, let version = pendingRelease?.version {
             report(.failed(version, reason: reason, page: releasePage))
         }
