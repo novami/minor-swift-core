@@ -52,10 +52,10 @@ final class UpdateNoticePanel: NSPanel {
     }
 
     private func content(_ texts: [NSView], _ okTitle: String, _ pageTitle: String) -> NSView {
-        let okButton = NSButton(title: okTitle, target: self, action: #selector(dismiss))
-        okButton.keyEquivalent = "\r"
-        var buttons = [okButton]
-        if page != nil { buttons.insert(NSButton(title: pageTitle, target: self, action: #selector(openPage)), at: 0) }
+        var buttons = [NoticeButton(okTitle, isMain: true, target: self, action: #selector(dismiss))]
+        if page != nil {
+            buttons.insert(NoticeButton(pageTitle, isMain: false, target: self, action: #selector(openPage)), at: 0)
+        }
         let row = NSStackView(views: buttons)
         let icon = NSImageView(image: NSApp.applicationIconImage)
         icon.setAccessibilityElement(false)
