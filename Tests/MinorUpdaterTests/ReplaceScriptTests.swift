@@ -52,21 +52,7 @@ final class ReplaceScriptTests: XCTestCase {
     }
 
     private func makeApp(_ name: String, version: String) throws -> URL {
-        let app = folder.appending(path: "\(name).app")
-        let contents = app.appending(path: "Contents")
-        let manager = FileManager.default
-        for path in ["MacOS", "Resources"] {
-            try manager.createDirectory(at: contents.appending(path: path), withIntermediateDirectories: true)
-        }
-        try manager.copyItem(at: URL(filePath: "/usr/bin/true"), to: contents.appending(path: "MacOS/app"))
-        try Data("file".utf8).write(to: contents.appending(path: "Resources/file"))
-        let info = [
-            "CFBundleIdentifier": "test.app", "CFBundleExecutable": "app", "CFBundlePackageType": "APPL",
-            "CFBundleShortVersionString": version
-        ]
-        try PropertyListEncoder().encode(info).write(to: contents.appending(path: "Info.plist"))
-        XCTAssertEqual(try run("/usr/bin/codesign", ["--force", "--sign", "-", app.path]), 0)
-        return app
+        try TestApp.make(folder.appending(path: "\(name).app"), version: version)
     }
 
     private func version(of app: URL) throws -> String? {
@@ -74,16 +60,6 @@ final class ReplaceScriptTests: XCTestCase {
     }
 
     private func replace(_ app: URL, with new: URL, _ requirement: String) throws -> Int32 {
-        try run("/bin/sh", ["-c", UpdateInstaller.replaceScript, "install", app.path, new.path, requirement])
-    }
-
-    private func run(_ path: String, _ arguments: [String]) throws -> Int32 {
-        let process = Process()
-        process.executableURL = URL(filePath: path)
-        process.arguments = arguments
-        process.standardError = FileHandle.nullDevice
-        try process.run()
-        process.waitUntilExit()
-        return process.terminationStatus
+        try TestApp.run("/bin/sh", ["-c", UpdateInstaller.replaceScript, "install", app.path, new.path, requirement])
     }
 }
