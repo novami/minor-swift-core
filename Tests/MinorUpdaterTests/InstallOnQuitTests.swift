@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 
 @testable import MinorUpdater
@@ -36,6 +37,18 @@ final class InstallOnQuitTests: XCTestCase {
         guard case .installed(old, new, _) = PendingUpdate.takeNotice(from: defaults, running: new) else {
             return XCTFail("The next launch says nothing")
         }
+    }
+
+    func testTheEndOfTheAppInstallsByItself() async throws {
+        let (updater, _) = try makeUpdater()
+        updater.automaticUpdates = false // the start asks GitHub otherwise
+        updater.startAutomaticChecks()
+        updater.automaticUpdates = true
+        _ = try keep("0.10.0")
+        updater.found(try release("0.10.0"), running: old)
+        await updater.prepare()
+        NotificationCenter.default.post(name: NSApplication.willTerminateNotification, object: nil)
+        XCTAssertEqual(try version(), "0.10.0")
     }
 
     func testAnUpdateChangedWhileWaitingIsRefused() async throws {
