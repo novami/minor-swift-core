@@ -21,8 +21,14 @@ final class NoticeButton: NSButton {
     private var label: NSAttributedString {
         NSAttributedString(string: title, attributes: [
             .font: NSFont.systemFont(ofSize: NSFont.systemFontSize, weight: .medium),
-            .foregroundColor: isMain ? NSColor.alternateSelectedControlTextColor : .controlAccentColor,
+            .foregroundColor: isMain ? NSColor.alternateSelectedControlTextColor : tintedText,
         ])
+    }
+
+    /// The accent color alone is hard to read on its own light shade.
+    private var tintedText: NSColor {
+        let isDark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        return NSColor.controlAccentColor.blended(withFraction: 0.35, of: isDark ? .white : .black) ?? .labelColor
     }
 
     override func draw(_ dirtyRect: NSRect) {
