@@ -25,9 +25,8 @@ enum CodeSignature {
         """
     }
 
-    /// Requires a valid signature that meets `requirement(identifier:teamID:)`.
-    static func verify(bundle url: URL, identifier: String, teamID: String) throws {
-        let requirementText = Self.requirement(identifier: identifier, teamID: teamID)
+    /// Requires a valid signature that meets the requirement, see `requirement(identifier:teamID:)`.
+    static func verify(bundle url: URL, requirement requirementText: String) throws {
         var staticCode: SecStaticCode?
         var requirement: SecRequirement?
         try check(SecStaticCodeCreateWithPath(url as CFURL, [], &staticCode))

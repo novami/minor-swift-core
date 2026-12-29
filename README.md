@@ -21,13 +21,18 @@ No external runtime dependencies.
 - Before replacing the app it checks: SHA-256 digest from GitHub (when it provides one), Developer ID signature of the same Team ID
   as the running app, same bundle ID, strictly newer version.
 - Disabled for unsigned / ad-hoc builds (local Debug).
-- With `automaticChecks` and `automaticInstall` (both on by default) a found update is installed at once and the app restarts.
-  The app can postpone it with `canInstallNow` (for example while it plays something). A failed install is tried again with the next check.
-- After the restart the user is told that the app was updated, and once per version that an automatic install failed.
+- With `automaticChecks` and `automaticInstall` (both on by default) a found update is downloaded and verified in the background and
+  installed when the app quits. The app never restarts by itself. The download waits in the caches folder of the app and is verified
+  again right before the swap. A failed download is tried again with the next check.
+- `waiting` is the version to offer in the window of the app. `restartAndUpdate()` is the click on it: it asks `confirmRestart` (for example
+  about running work), quits, installs and opens the app again. `showsReminder` is true once the running version has been out of date for
+  7 days, `closeReminder()` hides the reminder until the next day.
+- `isRestarting` tells an app that saves its windows to open them again. An app that opens itself again on quit calls `installOnQuit()` before that.
+- The next launch tells the user that the app was updated, and once per version that an automatic install failed.
   The app passes localized texts to `presentNotices(labels:)` before `startAutomaticChecks()`.
   `installedNotes` (one item per line) lists what is new.
 - A translocated app (quarantined and not moved by Finder) reports how to fix it instead of installing.
-- If the app location is not writable, a click installs into `~/Applications` and starts the app from there. Only if that fails, the system asks for an administrator password. The hourly automatic install never does either.
+- If the app location is not writable, a click installs into `~/Applications` and starts the app from there. Only if that fails, the system asks for an administrator password. Nothing is downloaded or installed there without the click.
 
 ## Reusable workflows
 

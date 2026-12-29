@@ -4,7 +4,7 @@ import AppKit
 /// in a nested run loop, and inside a task that loop blocks the main queue, so an app replying from the main actor
 /// never quits.
 @MainActor
-func quitFromRunLoop(_ quit: @escaping @MainActor @Sendable () -> Void = { NSApp.terminate(nil) }) {
+func quitFromRunLoop(_ quit: @escaping @MainActor @Sendable () -> Void) {
     RunLoop.main.perform(inModes: [.common]) {
         MainActor.assumeIsolated { quit() }
     }

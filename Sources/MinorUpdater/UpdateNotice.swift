@@ -2,9 +2,9 @@ import Foundation
 
 /// What happened with an update, to be told to the user once.
 public enum UpdateNotice: Equatable, Sendable {
-    /// The app restarted into a newer version.
+    /// The app runs in a newer version for the first time.
     case installed(from: SemanticVersion, to: SemanticVersion, page: URL?)
-    /// An automatic install failed. `reason` is nil when the app restarted and the old version still runs.
+    /// An update failed. `reason` is nil when it is not known why the old version still runs.
     case failed(SemanticVersion, reason: String?, page: URL?)
 
     public var page: URL? {
@@ -44,17 +44,20 @@ public struct UpdateNoticeLabels: Sendable {
     }
 }
 
-/// The relaunch in progress, written before the app quits and read by the next launch.
+/// The install in progress, written before the app quits and read by the next launch.
 struct PendingUpdate {
     static let key = "MinorUpdater.pendingUpdate"
 
     var from: SemanticVersion
     var to: SemanticVersion
     var page: URL?
+    /// Why the install failed.
+    var reason: String?
 
     func save(to defaults: UserDefaults) {
         var values = ["from": from.description, "to": to.description]
         values["page"] = page?.absoluteString
+        values["reason"] = reason
         defaults.set(values, forKey: Self.key)
     }
 
@@ -67,7 +70,7 @@ struct PendingUpdate {
         else { return nil }
         let page = values["page"].flatMap(URL.init(string:)).flatMap { $0.scheme == "https" ? $0 : nil }
         if running >= to { return .installed(from: from, to: running, page: page) }
-        return .failed(to, reason: nil, page: page)
+        return .failed(to, reason: values["reason"], page: page)
     }
 }
 

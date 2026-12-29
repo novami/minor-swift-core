@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Breaking: MinorUpdater never restarts the app by itself. A found update is downloaded and verified in the background and installed when the
+  app quits. The app offers it with `waiting`, `showsReminder` and `restartAndUpdate()`. `canInstallNow` is replaced by `confirmRestart`,
+  `installUpdate()` by `restartAndUpdate()` and the text `postponed` by `ready`.
+- A download that was not installed, for example after a crash, is used again instead of downloading it once more.
+- Fixed: cancelling the quit during an update no longer opens the app again after a later quit.
+
 ## 0.2.3
 
 - Fixed: after an update the app opens its windows and works at once. What is new shows in a window of its own that nothing waits for,

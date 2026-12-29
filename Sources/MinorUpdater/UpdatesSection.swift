@@ -16,8 +16,8 @@ public struct UpdatesSection: View {
         public var available: @Sendable (String) -> String
         /// Shown with it when the app folder is read-only for the user.
         public var readOnlyLocation: String
-        /// Shown when a found update waits because the app cannot restart now.
-        public var postponed: String
+        /// Shown when the update is downloaded, gets the version.
+        public var ready: @Sendable (String) -> String
         /// Shown while downloading, followed by the percentage.
         public var downloading: String
         public var installing: String
@@ -40,9 +40,11 @@ public struct UpdatesSection: View {
             available: @escaping @Sendable (String) -> String = { "Version \($0) is available." },
             readOnlyLocation: String = "The app folder is read-only for you, so the update is installed into "
                 + "~/Applications. Only if that fails, the administrator password is asked.",
-            postponed: String = "The update will be installed as soon as the app can restart.",
+            ready: @escaping @Sendable (String) -> String = {
+                "Version \($0) is ready. It will be installed when you quit the app."
+            },
             downloading: String = "Downloading the update…",
-            installing: String = "Downloaded. Installing and restarting the app…",
+            installing: String = "Installing and restarting the app…",
             restartNeeded: String = "The update is installed. Quit the app to finish, it will reopen by itself.",
             translocated: String = "The app runs from a temporary read-only copy and cannot update itself. "
                 + "Removing the quarantine mark of the app fixes it.",
@@ -58,7 +60,7 @@ public struct UpdatesSection: View {
             self.checkNow = checkNow
             self.available = available
             self.readOnlyLocation = readOnlyLocation
-            self.postponed = postponed
+            self.ready = ready
             self.downloading = downloading
             self.installing = installing
             self.restartNeeded = restartNeeded
@@ -105,11 +107,16 @@ public struct UpdatesSection: View {
             case .available(let version, _):
                 VStack(alignment: .leading, spacing: 4) {
                     Text(labels.available(version.description)).font(.callout.weight(.medium))
-                    if !updater.canInstallNow() {
-                        Text(labels.postponed)
-                    } else if !updater.canInstallInPlace {
+                    if !updater.canInstallInPlace {
                         Text(labels.readOnlyLocation)
                     }
+                }
+                .font(.callout).foregroundStyle(.secondary)
+            case .ready(let version):
+                VStack(alignment: .leading, spacing: 4) {
+                    let text = updater.canInstallInPlace ? labels.ready : labels.available
+                    Text(text(version.description))
+                    if !updater.canInstallInPlace { Text(labels.readOnlyLocation) }
                 }
                 .font(.callout).foregroundStyle(.secondary)
             case .downloading(let fraction):

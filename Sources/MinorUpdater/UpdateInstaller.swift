@@ -1,5 +1,5 @@
 import CryptoKit
-import Foundation
+import AppKit
 
 /// Downloads, verifies and swaps the app bundle. All checks run before anything on disk is replaced.
 struct UpdateInstaller: Sendable {
@@ -7,6 +7,20 @@ struct UpdateInstaller: Sendable {
     let bundleIdentifier: String
     let teamID: String
     let currentVersion: SemanticVersion
+    /// Where a verified update waits for the end of the app. Not a temporary folder, the system empties those
+    /// after three days.
+    var keptFolder: URL
+    /// What the signature of an update must meet.
+    var requirement: String
+
+    init(bundleURL: URL, bundleIdentifier: String, teamID: String, currentVersion: SemanticVersion) {
+        self.bundleURL = bundleURL
+        self.bundleIdentifier = bundleIdentifier
+        self.teamID = teamID
+        self.currentVersion = currentVersion
+        keptFolder = URL.cachesDirectory.appending(path: bundleIdentifier).appending(path: "MinorUpdater")
+        requirement = CodeSignature.requirement(identifier: bundleIdentifier, teamID: teamID)
+    }
 
     /// macOS runs a quarantined app that was not moved by Finder from a read-only copy (App Translocation).
     static func isTranslocated(_ path: String) -> Bool { path.contains("/AppTranslocation/") }
@@ -51,9 +65,32 @@ struct UpdateInstaller: Sendable {
             && manager.isWritableFile(atPath: bundleURL.deletingLastPathComponent().path)
     }
 
-    /// Returns the verified, unpacked app ready to replace the running one.
+    /// Another copy of the app runs besides this process.
+    @MainActor
+    var isRunningElsewhere: Bool {
+        NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier)
+            .contains { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier && !$0.isTerminated }
+    }
+
+    private func keptURL(_ version: SemanticVersion) -> URL {
+        keptFolder.appending(path: version.description).appending(path: bundleURL.lastPathComponent)
+    }
+
+    /// The version downloaded before, for example when the app crashed or the Mac was turned off meanwhile.
     @concurrent
-    func stage(_ asset: GitHubReleaseAsset, progress: @escaping @Sendable (Double?) -> Void) async throws -> URL {
+    func keptApp(_ version: SemanticVersion) async -> URL? {
+        let app = keptURL(version)
+        guard FileManager.default.fileExists(atPath: app.path), (try? verify(app)) == version else { return nil }
+        return app
+    }
+
+    func removeKept() { try? FileManager.default.removeItem(at: keptFolder) }
+
+    /// Downloads the version and returns the verified app, kept until the app quits. Older ones are removed.
+    @concurrent
+    func stage(
+        _ asset: GitHubReleaseAsset, version: SemanticVersion, progress: @escaping @Sendable (Double?) -> Void
+    ) async throws -> URL {
         // The checksum is required: a release without one is not installed.
         guard let digest = asset.digest, digest.lowercased().hasPrefix("sha256:") else {
             throw UpdateError.digestMissing
@@ -66,17 +103,24 @@ struct UpdateInstaller: Sendable {
             throw UpdateError.digestMismatch
         }
 
-        // Same volume as the installed app, so the final swap is a rename.
-        let staging = try FileManager.default.url(
-            for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: bundleURL, create: true
-        )
+        let manager = FileManager.default
+        let unpacked = keptFolder.appending(path: "unpacked-\(UUID().uuidString)")
+        try manager.createDirectory(at: unpacked, withIntermediateDirectories: true)
         // Whatever fails below must not leave the unpacked download behind.
-        do {
-            return try await verifiedApp(unpacking: archive, into: staging)
-        } catch {
-            try? FileManager.default.removeItem(at: staging)
-            throw error
+        defer { try? manager.removeItem(at: unpacked) }
+        try await Self.run("/usr/bin/ditto", ["-x", "-k", archive.path, unpacked.path])
+        let contents = try manager.contentsOfDirectory(at: unpacked, includingPropertiesForKeys: nil)
+        guard let app = contents.first(where: { $0.pathExtension == "app" }) else { throw UpdateError.archiveInvalid }
+        guard try verify(app) == version else { throw UpdateError.archiveInvalid }
+
+        for old in try manager.contentsOfDirectory(at: keptFolder, includingPropertiesForKeys: nil)
+        where old.lastPathComponent != unpacked.lastPathComponent {
+            try? manager.removeItem(at: old)
         }
+        let kept = keptURL(version)
+        try manager.createDirectory(at: kept.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try manager.moveItem(at: app, to: kept)
+        return kept
     }
 
     /// Streams the archive to a temporary file and reports the fraction already received.
@@ -105,26 +149,33 @@ struct UpdateInstaller: Sendable {
         return location
     }
 
-    private func verifiedApp(unpacking archive: URL, into staging: URL) async throws -> URL {
-        try await Self.run("/usr/bin/ditto", ["-x", "-k", archive.path, staging.path])
-
-        let contents = try FileManager.default.contentsOfDirectory(at: staging, includingPropertiesForKeys: nil)
-        guard let app = contents.first(where: { $0.pathExtension == "app" }) else { throw UpdateError.archiveInvalid }
-
-        try CodeSignature.verify(bundle: app, identifier: bundleIdentifier, teamID: teamID)
-
+    /// Checks the signature, the bundle ID and that the version is newer. Returns the version.
+    @discardableResult
+    func verify(_ app: URL) throws -> SemanticVersion {
+        try CodeSignature.verify(bundle: app, requirement: requirement)
         let info = NSDictionary(contentsOf: app.appending(path: "Contents/Info.plist"))
         guard info?["CFBundleIdentifier"] as? String == bundleIdentifier else { throw UpdateError.bundleMismatch }
         guard let raw = info?["CFBundleShortVersionString"] as? String,
               let version = SemanticVersion(raw), version > currentVersion
         else { throw UpdateError.notNewer }
-
-        return app
+        return version
     }
 
-    func install(_ stagedApp: URL) throws {
+    /// Swaps in the app that waited since the download. It is checked again, days may have passed.
+    /// The swap is a rename next to the check, so an end in the middle leaves the old app whole.
+    func installKept(_ app: URL) throws {
         guard isLocationWritable else { throw UpdateError.notWritable }
-        _ = try FileManager.default.replaceItemAt(bundleURL, withItemAt: stagedApp)
+        let manager = FileManager.default
+        // On the volume of the installed app.
+        let folder = try manager.url(
+            for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: bundleURL, create: true
+        )
+        defer { try? manager.removeItem(at: folder) }
+        let checked = folder.appending(path: bundleURL.lastPathComponent)
+        try manager.moveItem(at: app, to: checked)
+        try verify(checked)
+        _ = try manager.replaceItemAt(bundleURL, withItemAt: checked)
+        removeKept()
     }
 
     /// Where the app goes when its own folder is read-only.
@@ -138,8 +189,9 @@ struct UpdateInstaller: Sendable {
     /// Runs off the main actor, the copy and the password dialog can take long.
     @concurrent
     func installPreferringUserFolder(_ stagedApp: URL) async throws -> URL {
+        try verify(stagedApp)
         if isLocationWritable {
-            try install(stagedApp)
+            try installKept(stagedApp)
             return bundleURL
         }
         do {
@@ -180,7 +232,7 @@ struct UpdateInstaller: Sendable {
 
     /// The signature `stage` asked for and a newer version, so an older signed app cannot be slipped in either.
     var replaceRequirement: String {
-        CodeSignature.requirement(identifier: bundleIdentifier, teamID: teamID)
+        requirement
             + " and info[CFBundleShortVersionString] > \"\(currentVersion)\""
     }
 

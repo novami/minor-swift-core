@@ -7,34 +7,6 @@ import Observation
 @MainActor
 @Observable
 public final class Updater {
-    public enum State: Equatable, Sendable {
-        case unavailable(String)
-        case idle
-        case checking
-        case upToDate
-        case available(SemanticVersion, notes: String?)
-        /// Fraction 0...1, nil while the size is unknown.
-        case downloading(Double?)
-        case installing
-        /// The app runs from a temporary read-only copy (the downloaded app still carries the quarantine mark),
-        /// so it cannot replace itself. `removeQuarantineAndRestart()` fixes it.
-        case translocated
-        /// Installed on disk, but the app did not quit (e.g. waiting for an answer about unsaved work).
-        case restartNeeded
-        case failed(String)
-
-        var isFailed: Bool {
-            if case .failed = self { true } else { false }
-        }
-
-        public var isBusy: Bool {
-            switch self {
-            case .checking, .downloading, .installing: true
-            default: false
-            }
-        }
-    }
-
     public static let infoKey = "MinorUpdateRepository"
     public static let checkInterval: TimeInterval = 3600
 
@@ -49,9 +21,13 @@ public final class Updater {
         didSet { defaults.set(automaticChecks, forKey: Keys.automatic) }
     }
 
-    /// Install a found update without a click (the app restarts). Needs `automaticChecks`. On by default.
+    /// Download a found update and install it when the app quits. The app never restarts by itself.
+    /// Needs `automaticChecks`. On by default.
     public var automaticInstall: Bool {
-        didSet { defaults.set(automaticInstall, forKey: Keys.install) }
+        didSet {
+            defaults.set(automaticInstall, forKey: Keys.install)
+            if !automaticInstall { discardPrepared() }
+        }
     }
     /// One switch for both `automaticChecks` and `automaticInstall`.
     public var automaticUpdates: Bool {
@@ -62,8 +38,20 @@ public final class Updater {
         }
     }
 
-    /// Return false while a restart would hurt (for example during playback). The install waits for the next hour.
-    public var canInstallNow: @MainActor () -> Bool = { true }
+    /// The newer version to offer in the window of the app, nil when there is none.
+    /// It stays while the app checks again.
+    public private(set) var waiting: WaitingUpdate?
+    /// The user closed the reminder of this day, it comes back the next one.
+    private var reminderClosedOn: Int?
+    /// The update waits for so long that the app shows a bar instead of a button.
+    public var showsReminder: Bool { waiting.map { $0.isOverdue && $0.days != reminderClosedOn } ?? false }
+
+    /// The app quits to start again in the new version, so it should keep its windows for the next launch.
+    public private(set) var isRestarting = false
+
+    /// Asked before the user's restart, for example when it would end running work. Unsaved documents belong
+    /// to `applicationShouldTerminate`, which is asked too.
+    @ObservationIgnored public var confirmRestart: @MainActor () async -> Bool = { true }
 
     /// Gets what the user should be told once about an update, see `presentNotices(labels:)`.
     public var onNotice: (@MainActor (UpdateNotice) -> Void)?
@@ -73,6 +61,10 @@ public final class Updater {
     private let assetPrefix: String
     private let defaults: UserDefaults
     private var pendingRelease: GitHubRelease?
+    /// The verified app in the folder of updates.
+    private var prepared: Prepared?
+    @ObservationIgnored private var quitObserver: (any NSObjectProtocol)?
+    @ObservationIgnored private var isAsking = false
     private var scheduler: Task<Void, Never>?
     private let log = Log.logger("Updater")
 
@@ -107,41 +99,34 @@ public final class Updater {
         }
     }
 
-    private enum Configuration {
-        case success(UpdateInstaller, GitHubReleaseClient)
-        case failure(String)
-    }
-
-    private static func configure(_ bundle: Bundle) -> Configuration {
-        let repository = bundle.object(forInfoDictionaryKey: infoKey) as? String ?? ""
-        guard repository.split(separator: "/").count == 2, !repository.contains("$") else {
-            return .failure("Missing \(infoKey) in Info.plist")
-        }
-        let rawVersion = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-        guard let version = rawVersion.flatMap(SemanticVersion.init) else {
-            return .failure("CFBundleShortVersionString is not major.minor.patch")
-        }
-        guard let teamID = CodeSignature.teamIdentifierOfRunningApp(), let identifier = bundle.bundleIdentifier else {
-            return .failure("Updates are disabled for unsigned builds")
-        }
-        let installer = UpdateInstaller(
-            bundleURL: bundle.bundleURL, bundleIdentifier: identifier, teamID: teamID, currentVersion: version
-        )
-        return .success(installer, GitHubReleaseClient(repository: repository))
+    init(installer: UpdateInstaller, client: GitHubReleaseClient, defaults: UserDefaults) {
+        self.defaults = defaults
+        automaticChecks = true
+        automaticInstall = true
+        assetPrefix = installer.bundleURL.deletingPathExtension().lastPathComponent
+        state = .idle
+        self.installer = installer
+        self.client = client
     }
 
     public var isAvailable: Bool { installer != nil }
 
-    /// Checks on launch and then every hour.
+    /// Checks on launch and then every hour. A downloaded update is installed when the app quits.
     public func startAutomaticChecks() {
         guard let installer, scheduler == nil else { return }
         if let notice = PendingUpdate.takeNotice(from: defaults, running: installer.currentVersion) {
             report(notice)
         }
+        quitObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: nil
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.installOnQuit() }
+        }
         scheduler = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.checkIfDue()
-                await self?.installIfAllowed()
+                await self?.prepareIfAllowed()
+                self?.countDays()
                 try? await Task.sleep(for: .seconds(3600))
             }
         }
@@ -159,13 +144,7 @@ public final class Updater {
             lastCheck = .now
             lastCheckFailure = nil
             releasePage = release.pageURL
-            if let version = release.version, version > installer.currentVersion {
-                pendingRelease = release
-                state = .available(version, notes: release.notes)
-                log.info("Update \(version, privacy: .public) available")
-            } else {
-                state = .upToDate
-            }
+            found(release, running: installer.currentVersion)
         } catch {
             defaults.set(Date.now, forKey: Keys.lastAttempt)
             defaults.set(error.localizedDescription, forKey: Keys.failure)
@@ -175,70 +154,161 @@ public final class Updater {
         }
     }
 
-    /// The manual action: checks and installs a newer version at once. When `canInstallNow` says no,
-    /// the version stays `.available` and the hourly automatic install picks it up.
+    func found(_ release: GitHubRelease, running: SemanticVersion) {
+        guard let version = release.version, version > running else {
+            // Also when the prepared version was withdrawn.
+            pendingRelease = nil
+            discardPrepared()
+            WaitingSince.clear(in: defaults)
+            state = .upToDate
+            return
+        }
+        pendingRelease = release
+        if prepared?.version == version {
+            state = .ready(version)
+            return
+        }
+        state = .available(version, notes: release.notes)
+        log.info("Update \(version, privacy: .public) available")
+        // It cannot be installed on quit, so it is offered before the download.
+        if !canInstallInPlace { offer(version, page: release.pageURL, installsOnQuit: false) }
+    }
+}
+
+// MARK: Installing
+
+extension Updater {
+    struct Prepared {
+        let app: URL
+        let version: SemanticVersion
+        let page: URL?
+    }
+
+    /// The manual action: checks, downloads a newer version and restarts into it.
     public func checkAndInstall() async {
         await checkForUpdates()
-        if case .available = state, canInstallNow() { await installUpdate() }
+        switch state {
+        case .available:
+            await prepare()
+            if case .ready = state { await restart() }
+        case .ready: await restart()
+        default: break
+        }
+    }
+
+    /// The user's click on the offered update. Downloads it first when it is not ready yet.
+    public func restartAndUpdate() async {
+        if prepared == nil {
+            guard !state.isBusy else { return }
+            if pendingRelease == nil { await checkForUpdates() }
+            await prepare()
+            // The click came from the window of the app, which does not show the state.
+            if case .failed(let reason) = state, let version = pendingRelease?.version {
+                onNotice?(.failed(version, reason: reason, page: releasePage))
+            }
+        }
+        await restart()
     }
 
     /// False when the app folder is read-only for the user (e.g. /Applications on a managed Mac).
-    /// The update then goes to ~/Applications, or to the original place with an administrator password.
+    /// The update then goes to ~/Applications, or to the original place with an administrator password,
+    /// and only after a click.
     public var canInstallInPlace: Bool { installer?.isLocationWritable ?? true }
 
-    /// The hourly install never moves the app or asks for a password, only a click does.
-    private var canInstallUnattended: Bool {
-        guard let installer else { return false }
-        return installer.isTranslocated || installer.isLocationWritable
-    }
-
-    /// Downloads, verifies, replaces the bundle and relaunches. A translocated app reports `.translocated`.
-    /// When the app location is not writable the new version is installed into ~/Applications and started from
-    /// there, and only if that fails too the administrator is asked to replace the app where it is.
-    public func installUpdate() async {
-        guard let installer, let release = pendingRelease, let version = release.version else { return }
+    /// Downloads and verifies the found version. A translocated app reports `.translocated`.
+    func prepare() async {
+        guard let installer, let release = pendingRelease, let version = release.version, !state.isBusy,
+              prepared?.version != version else { return }
         guard !installer.isTranslocated else {
             log.info("The app is translocated, the quarantine mark can be removed")
             state = .translocated
             return
         }
-        let name = "\(assetPrefix)-\(version).zip"
-        guard let asset = release.assets.first(where: { $0.name == name }) else {
-            fail(UpdateError.assetMissing(name))
-            return
-        }
-
-        guard let repository = client?.repository, asset.isDownloadable(from: repository) else {
-            fail(UpdateError.insecureDownload(asset.downloadURL))
-            return
-        }
-
         state = .downloading(nil)
         do {
-            let staged = try await installer.stage(asset) { [weak self] fraction in
-                Task { @MainActor in
-                    if case .downloading = self?.state { self?.state = .downloading(fraction) }
+            var app = await installer.keptApp(version)
+            if app == nil {
+                let name = "\(assetPrefix)-\(version).zip"
+                guard let asset = release.assets.first(where: { $0.name == name }) else {
+                    throw UpdateError.assetMissing(name)
+                }
+                guard let repository = client?.repository, asset.isDownloadable(from: repository) else {
+                    throw UpdateError.insecureDownload(asset.downloadURL)
+                }
+                app = try await installer.stage(asset, version: version) { [weak self] fraction in
+                    Task { @MainActor in
+                        if case .downloading = self?.state { self?.state = .downloading(fraction) }
+                    }
                 }
             }
-            defer { try? FileManager.default.removeItem(at: staged.deletingLastPathComponent()) }
-            state = .installing
-            let relaunchURL: URL
-            do {
-                relaunchURL = try await installer.installPreferringUserFolder(staged)
-            } catch UpdateError.adminCancelled {
-                log.info("The administrator password was not given")
-                state = .available(version, notes: release.notes)
-                return
-            }
-            PendingUpdate(from: installer.currentVersion, to: version, page: release.pageURL).save(to: defaults)
-            try installer.scheduleRelaunch(of: relaunchURL)
-            log.info("Installed \(version, privacy: .public), relaunching")
-            quitFromRunLoop()
-            try? await Task.sleep(for: .seconds(3))
-            if state == .installing { state = .restartNeeded }
+            guard let app else { return }
+            prepared = Prepared(app: app, version: version, page: release.pageURL)
+            state = .ready(version)
+            offer(version, page: release.pageURL, installsOnQuit: canInstallInPlace && automaticUpdates)
+            log.info("Update \(version, privacy: .public) is ready")
         } catch {
             fail(error)
         }
+    }
+
+    /// Asks the app and quits. The new version is put in place as the last thing before the end.
+    private func restart() async {
+        guard let installer, let update = prepared, !isAsking, !isRestarting else { return }
+        isAsking = true
+        let confirmed = await confirmRestart()
+        isAsking = false
+        guard confirmed else { return }
+        defaults.removeObject(forKey: Keys.reportedFailure) // the user waits for the result
+        if canInstallInPlace {
+            isRestarting = true
+            // Terminating returns only when the user cancelled it. A later quit must not reopen the app then.
+            quitFromRunLoop { [weak self] in
+                NSApp.terminate(nil)
+                self?.isRestarting = false
+            }
+            return
+        }
+        // The password dialog needs a living app, so here the new version is installed before the quit.
+        state = .installing
+        do {
+            let app = try await installer.installPreferringUserFolder(update.app)
+            prepared = nil
+            waiting = nil
+            PendingUpdate(from: installer.currentVersion, to: update.version, page: update.page).save(to: defaults)
+            try installer.scheduleRelaunch(of: app)
+            isRestarting = true
+            quitFromRunLoop { [weak self] in
+                NSApp.terminate(nil)
+                self?.isRestarting = false
+                self?.state = .restartNeeded
+            }
+        } catch UpdateError.adminCancelled {
+            log.info("The administrator password was not given")
+            state = .ready(update.version)
+        } catch {
+            prepared = nil
+            fail(error)
+            onNotice?(.failed(update.version, reason: error.localizedDescription, page: update.page))
+        }
+    }
+
+    /// Puts the prepared version in place of the app that is about to end. Runs by itself when the app terminates.
+    /// An app that opens itself again calls it before that, a second call does nothing.
+    public func installOnQuit() {
+        guard let installer, let update = prepared, canInstallInPlace, isRestarting || automaticUpdates else { return }
+        // Another running copy would lose its files. The version stays prepared for the last one.
+        guard isRestarting || !installer.isRunningElsewhere else { return }
+        prepared = nil
+        var record = PendingUpdate(from: installer.currentVersion, to: update.version, page: update.page)
+        do {
+            try installer.installKept(update.app)
+            log.info("Installed \(update.version, privacy: .public)")
+        } catch {
+            log.error("Update on quit failed: \(error.localizedDescription, privacy: .public)")
+            record.reason = error.localizedDescription
+        }
+        record.save(to: defaults)
+        if isRestarting { try? installer.scheduleRelaunch() }
     }
 
     /// For `.translocated`: removes the quarantine mark from the app in its real place and reopens it from there.
@@ -253,25 +323,56 @@ public final class Updater {
             try installer.scheduleRelaunch(of: original)
             log.info("Quarantine removed, relaunching")
             state = .installing
-            quitFromRunLoop()
-            try? await Task.sleep(for: .seconds(3))
-            if state == .installing { state = .restartNeeded }
+            quitFromRunLoop { [weak self] in
+                NSApp.terminate(nil)
+                self?.state = .restartNeeded
+            }
         } catch {
             fail(error)
         }
     }
 
-    private func installIfAllowed() async {
-        guard automaticChecks, automaticInstall, case .available = state, canInstallNow(),
-              canInstallUnattended else { return }
-        log.info("Installing the update automatically")
-        await installUpdate()
+    private func prepareIfAllowed() async {
+        guard automaticUpdates, case .available = state, let installer,
+              installer.isTranslocated || installer.isLocationWritable else { return }
+        await prepare()
+        guard automaticUpdates else { return discardPrepared() } // switched off during the download
         if case .failed(let reason) = state, let version = pendingRelease?.version {
             report(.failed(version, reason: reason, page: releasePage))
         }
     }
 
-    /// A failed version is reported once, the install is retried every hour.
+    private func offer(_ version: SemanticVersion, page: URL?, installsOnQuit: Bool) {
+        guard let installer else { return }
+        let since = WaitingSince.date(for: installer.currentVersion, in: defaults)
+        waiting = WaitingUpdate(
+            version: version, page: page, installsOnQuit: installsOnQuit, days: WaitingUpdate.days(since: since)
+        )
+    }
+
+    private func countDays() {
+        guard let waiting else { return }
+        offer(waiting.version, page: waiting.page, installsOnQuit: waiting.installsOnQuit)
+    }
+
+    /// Hides the reminder until the next day.
+    public func closeReminder() { reminderClosedOn = waiting?.days }
+
+    private func discardPrepared() {
+        prepared = nil
+        waiting = nil
+        if case .ready = state { state = .idle }
+        installer?.removeKept()
+    }
+
+    #if DEBUG
+    /// Shows an offered update without a release, for snapshots of the app.
+    public func simulateWaiting(_ version: SemanticVersion, days: Int) {
+        waiting = WaitingUpdate(version: version, page: nil, installsOnQuit: true, days: days)
+    }
+    #endif
+
+    /// A failed version is reported once, the download is retried every hour.
     func report(_ notice: UpdateNotice) {
         if case .failed(let version, _, _) = notice {
             guard defaults.string(forKey: Keys.reportedFailure) != version.description else { return }
