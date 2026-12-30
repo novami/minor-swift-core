@@ -5,6 +5,9 @@ Prints the new version, or nothing when there is nothing to release. Only fixes 
 number, a "Breaking:" entry the major one (the minor one before 1.0.0), anything else the minor one.
 1.0.0 is never made here, it is a decision of a person.
 
+An application that has something to release also takes the newest patch version of minor-swift-core. A minor version
+may need changes of the code, so it stays for a person.
+
 usage: prepare-release.py <repository> <date YYYY-MM-DD> [--write]
 """
 import json
@@ -15,6 +18,7 @@ import sys
 
 VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
 FIXES = {"fixed", "security"}
+CORE = "minor-swift-core"
 # Where the applications keep the texts of the window after an update.
 NOTES = {
     "Resources/Localization/en-US.json": ("updates", "notes"),
@@ -72,6 +76,35 @@ def notes(text, keys):
     return value
 
 
+def adopt_core(root, git):
+    """Points Package.resolved to the newest patch of the minor version it has. Says what it did."""
+    for name in git("ls-files", "--", "*Package.resolved").splitlines():
+        path = root / name
+        text = path.read_text(encoding="utf-8")
+        pin = next((p for p in json.loads(text)["pins"] if p["identity"] == CORE), None)
+        now = VERSION.fullmatch(pin["state"].get("version") or "") if pin else None
+        if not now:
+            continue
+        found = {}
+        for line in git("ls-remote", "--tags", "--", pin["location"]).splitlines():
+            commit, ref = line.split("\t")
+            # An annotated tag comes twice, the second line has the commit.
+            tag = VERSION.fullmatch(ref.removeprefix("refs/tags/").removesuffix("^{}"))
+            if tag and tag.groups()[:2] == now.groups()[:2]:
+                found[int(tag.group(3))] = commit
+        newest = max(found, default=0)
+        if newest <= int(now.group(3)):
+            continue
+        version = f"{now.group(1)}.{now.group(2)}.{newest}"
+        # Only the two values change, the rest stays as Xcode wrote it.
+        for old, new in ((pin["state"]["revision"], found[newest]), (f'"{now.group(0)}"', f'"{version}"')):
+            if text.count(old) != 1:
+                sys.exit(f"{name} does not have one {old}")
+            text = text.replace(old, new)
+        path.write_text(text, encoding="utf-8")
+        print(f"{CORE} {now.group(0)} → {version}", file=sys.stderr)
+
+
 def main():
     root, date, write = pathlib.Path(sys.argv[1]), sys.argv[2], "--write" in sys.argv
     if not re.fullmatch(r"\d{4}-\d\d-\d\d", date):
@@ -119,6 +152,7 @@ def main():
             if count != 1:
                 sys.exit("Config/Version.xcconfig does not have one MARKETING_VERSION")
             config.write_text(content, encoding="utf-8")
+        adopt_core(root, git)
     print(version)
 
 
