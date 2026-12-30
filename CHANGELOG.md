@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.1
+
 - Fixed: buttons of the window about an update have the accent color, they were gray while the window did not have the keyboard.
 
 ## 0.3.0
