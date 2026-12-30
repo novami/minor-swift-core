@@ -1,9 +1,10 @@
 name: Daily release
 
-# UTC, so 3:15 in Prague in winter and 4:15 in summer. GitHub often starts it hours later.
+# UTC, so 0:15 in Prague in winter and 1:15 in summer, three hours before the apps that use this package.
+# GitHub often starts it hours later.
 on:
   schedule:
-    - cron: "15 2 * * *"
+    - cron: "15 23 * * *"
   workflow_dispatch:
     inputs:
       dry-run:
