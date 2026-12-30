@@ -56,6 +56,43 @@ class PrepareRelease(unittest.TestCase):
         self.assertEqual((done.returncode, done.stdout), (1, ""))
         self.assertIn("0.8.0 is in the changelog", done.stderr)
 
+    def test_takes_the_newest_patch_of_the_core(self):
+        with tempfile.TemporaryDirectory() as folder:
+            def core(*arguments):
+                identity = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+                return subprocess.run(["git", "-C", folder, *identity, *arguments], check=True, capture_output=True, text=True).stdout.strip()
+
+            core("init", "-q")
+            commits = {}
+            for version in ("0.3.0", "0.3.9", "0.3.10", "0.4.0"):
+                core("commit", "-q", "--allow-empty", "-m", version)
+                core("tag", *(["-a", "-m", "x"] if version == "0.3.10" else []), version)
+                commits[version] = core("rev-parse", "HEAD")
+            name = "App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+            text = """{
+  "pins" : [
+    {
+      "identity" : "minor-swift-core",
+      "location" : "%s",
+      "state" : {
+        "revision" : "%s",
+        "version" : "%s"
+      }
+    }
+  ]
+}
+"""
+            for now, then in [("0.3.0", "0.3.10"), ("0.3.10", "0.3.10"), ("0.4.0", "0.4.0")]:
+                with self.subTest(now):
+                    self.write(name, text % (folder, commits[now], now))
+                    done = self.run_script("- New.")
+                    self.assertEqual((done.returncode, done.stdout), (0, "0.8.0\n"), done.stderr)
+                    self.assertEqual((self.root / name).read_text(encoding="utf-8"), text % (folder, commits[then], then))
+            # Alone it is no reason for a release.
+            self.write(name, text % (folder, commits["0.3.0"], "0.3.0"))
+            self.run_script("")
+            self.assertIn('"0.3.0"', (self.root / name).read_text(encoding="utf-8"))
+
     def test_no_tag_yet(self):
         done = self.run_script("- New.", tag=None)
         self.assertEqual((done.returncode, done.stdout), (0, ""))
