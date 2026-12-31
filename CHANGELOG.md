@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: the reason of a failed update in the Updates section goes through `reason` of the labels, so apps can show it in their language.
+
 ## 0.3.1
 
 - Fixed: buttons of the window about an update have the accent color, they were gray while the window did not have the keyboard.
