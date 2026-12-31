@@ -15,6 +15,7 @@ let package = Package(
         .target(name: "MinorKeychain"),
         .target(name: "MinorUpdater", dependencies: ["MinorLog"]),
         .target(name: "MinorUI"),
-        .testTarget(name: "MinorUpdaterTests", dependencies: ["MinorUpdater"])
+        .testTarget(name: "MinorUpdaterTests", dependencies: ["MinorUpdater"]),
+        .testTarget(name: "MinorUITests", dependencies: ["MinorUI"])
     ]
 )
