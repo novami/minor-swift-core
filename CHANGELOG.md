@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.4.0
+
 - MinorUI has `MinorTabs`, tabs of a settings window in one frame. The selected one has the accent color.
 - Fixed: the reason of a failed update in the Updates section goes through `reason` of the labels, so apps can show it in their language.
 
