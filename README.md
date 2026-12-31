@@ -9,6 +9,7 @@ Shared Swift package and GitHub Actions workflows for Minor macOS apps (macOS 26
 | `MinorLog` | `Log.logger("Category")` – `os.Logger` with subsystem = bundle ID; `Diagnostics.export(to:)` writes recent logs + app/OS info |
 | `MinorKeychain` | `Keychain(service:)` – generic-password get/set/remove of `Data` or `String` |
 | `MinorUpdater` | `Updater` – checks GitHub Releases, verifies and installs updates |
+| `MinorUI` | `MinorMetrics`, `MinorStyle` – sizes and lines of lists, `MinorTabs` – tabs of a settings window in one frame |
 
 No external runtime dependencies.
 
