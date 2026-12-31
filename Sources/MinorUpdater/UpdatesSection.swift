@@ -26,7 +26,7 @@ public struct UpdatesSection: View {
         /// Shown when the app runs from a temporary read-only copy and cannot update itself.
         public var translocated: String
         public var removeQuarantine: String
-        /// Maps the English reason of an unavailable updater to the app's language.
+        /// Maps the English reason of an unavailable updater or of a failure (`UpdateError`) to the app's language.
         public var reason: @Sendable (String) -> String
 
         public init(
@@ -99,11 +99,11 @@ public struct UpdatesSection: View {
                 }
             }
             if let failure = updater.lastCheckFailure, !updater.state.isFailed {
-                Text("\(labels.checkFailed) \(failure)").font(.callout).foregroundStyle(.red)
+                Text("\(labels.checkFailed) \(labels.reason(failure))").font(.callout).foregroundStyle(.red)
             }
             switch updater.state {
             case .unavailable(let reason): Text(labels.reason(reason)).font(.callout).foregroundStyle(.secondary)
-            case .failed(let message): Text(message).font(.callout).foregroundStyle(.red)
+            case .failed(let message): Text(labels.reason(message)).font(.callout).foregroundStyle(.red)
             case .available(let version, _):
                 VStack(alignment: .leading, spacing: 4) {
                     Text(labels.available(version.description)).font(.callout.weight(.medium))
