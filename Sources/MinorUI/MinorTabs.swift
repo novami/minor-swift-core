@@ -107,7 +107,8 @@ public final class MinorTabStrip: NSStackView {
         let frame = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 12, yRadius: 12)
         NSColor.labelColor.withAlphaComponent(0.03).setFill()
         frame.fill()
-        NSColor.labelColor.withAlphaComponent(0.14).setStroke()
+        let needsContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        NSColor.labelColor.withAlphaComponent(needsContrast ? 0.6 : 0.14).setStroke()
         frame.stroke()
     }
 
